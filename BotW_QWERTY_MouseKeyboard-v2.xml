@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <emulated_controller>
 	<type>Wii U GamePad</type>
-	<profile>BotW_QWERTY_MouseKeyboard</profile>
+	<profile>BotW_QWERTY_MouseKeyboard-v2</profile>
 	<toggle_display>0</toggle_display>
 	<controller>
 		<api>Keyboard</api>
@@ -12,7 +12,7 @@
 			<range>1</range>
 		</axis>
 		<rotation>
-			<deadzone>0.25</deadzone>
+			<deadzone>0.08</deadzone>
 			<range>1</range>
 		</rotation>
 		<trigger>
@@ -62,7 +62,7 @@
 			</entry>
 			<entry>
 				<mapping>15</mapping>
-				<button>80</button>
+				<button>67</button>
 			</entry>
 			<entry>
 				<mapping>17</mapping>

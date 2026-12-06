@@ -7,7 +7,7 @@
 ; HOOK-FREE VERSION - uses polling (GetKeyState) instead of input hooks
 ; so Cemu never crashes.
 ;
-; CONTROLS (Paired with BotW_QWERTY_MouseKeyboard.xml):
+; CONTROLS (Paired with BotW_QWERTY_MouseKeyboard-v2.xml):
 ; - F1 Key        : Lock / Unlock mouse cursor (Toggle for menus)
 ; - Mouse Move    : Camera (Right Stick: U, I, O, P)
 ; - Left Click    : Attack / Bow Fire (Y button -> L)
@@ -20,7 +20,7 @@
 ; - R Key         : Throw Weapon / Secondary Ability (R button)
 ; - F Key         : Open Inventory / Pause Menu (+ button)
 ; - Tab Key       : Open Sheikah Slate Map (- button -> M)
-; - V Key         : Crouch / Sneak (Left Stick Click -> P)
+; - V Key         : Crouch / Sneak (Left Stick Click -> C)
 ; - Arrow Keys    : D-Pad (Up/Down/Left/Right for Quick-Select & Whistle)
 ; - PgUp / PgDn   : Zoom In / Zoom Out (Up/Down Arrow keys)
 ; ============================================================================
@@ -31,8 +31,17 @@ SetMouseDelay -1
 InstallKeybdHook false
 InstallMouseHook false
 
+; === MOUSE SENSITIVITY & DPI TUNING ===
+; Adjust 'r' based on your mouse DPI so camera panning feels smooth and loose:
+;   - 400 - 800 DPI  -> r := 45 to 60
+;   - 1000 - 1600 DPI -> r := 90 to 120
+;   - 2400 - 3200+ DPI -> r := 140 to 180
+global r := 100
+global k := 0.005       ; Deadzone (lower = more responsive to tiny movements)
+global nnp := 0.85      ; Response curve (<1.0 = looser, faster response at small movements)
+global threshold := 1   ; Directional activation threshold (lower = smoother diagonals)
+
 ; Global state
-global threshold := 2
 global holdTimer := Map()
 global keys := Map("Up", false, "Down", false, "Left", false, "Right", false)
 global isPaused := false
@@ -57,21 +66,18 @@ global keyLeft := "o"
 global keyUp := "u"
 global keyDown := "i"
 
-; Mouse button mappings (Matches BotW_QWERTY_MouseKeyboard.xml)
+; Mouse button mappings (Matches BotW_QWERTY_MouseKeyboard-v2.xml)
 global mouseLeftKey := "l"      ; Y button (Attack / Shoot Bow)
 global mouseRightKey := "LCtrl" ; ZL button (Shield / Target / Aim)
 global mouseMiddleKey := "1"    ; L button (Use Rune)
 
-; Extra keyboard mappings
-global crouchKey := "p"         ; Left Stick Click (Crouch)
+; Extra keyboard mappings (Fixed: Crouch uses 'c' instead of 'p' to avoid Right-Camera conflict)
+global crouchKey := "c"         ; Left Stick Click (Crouch -> C)
 global sheikahTabletKey := "m"  ; Minus (-) button (Sheikah Slate Map)
 global zoomInKey := "Up"        ; D-Pad Up
 global zoomOutKey := "Down"     ; D-Pad Down
 
-; Virtual joystick circle parameters
-global r := 50
-global k := 0.01
-global nnp := 1.0
+; Axis inversion (0 = normal, 1 = inverted)
 global invertedX := 0
 global invertedY := 0
 global pmX := invertedX ? -1 : 1
@@ -109,7 +115,6 @@ MainLoop()
     }
 
     ; === Toggle Lock / Unlock with F1 ===
-    ; Uses both GetKeyState and GetAsyncKeyState so F1 works reliably in fullscreen
     curF1Key := GetKeyState(togglePauseKey, "P") || (DllCall("GetAsyncKeyState", "Int", 0x70, "Short") & 0x8000)
     if (curF1Key && !prevF1Key)
     {
@@ -121,7 +126,6 @@ MainLoop()
         }
         else
         {
-            ; Center cursor immediately when re-locking
             WinGetPos(&winX, &winY, &winW, &winH, "ahk_id " hwnd)
             DllCall("SetCursorPos", "Int", winX + (winW // 2), "Int", winY + (winH // 2))
         }
@@ -180,7 +184,7 @@ MainLoop()
         SendInput("{" mouseMiddleKey " up}")
     prevMButton := curMButton
 
-    ; V Key -> Crouch
+    ; V Key -> Crouch (C -> Left Stick Click)
     curVKey := GetKeyState("v", "P")
     if (curVKey && !prevVKey)
         SendInput("{" crouchKey " down}")
