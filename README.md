@@ -1,120 +1,89 @@
+# Cemu Mouse & Keyboard Controls (QWERTY & Beginner-Friendly Edition)
 
-# CemuMouseKeyboardControls
-
-This project lets you play **The Legend of Zelda: Breath of the Wild** on **Cemu** using only **keyboard and mouse**, with smooth analog-like mouse movement for camera control and full input emulation — without needing vJoy or controllers.
-
----
-
-## Features
-
-- Mouse movement mapped to **right stick** with circular analog emulation
-- Keyboard keys mapped to **left stick** and all major gamepad buttons
-- **Proper bow aiming**: Hold left-click to draw, release to shoot
-- **Crouch/Sneak**: Press `V` to crouch (mapped to ZL)
-- **Sheikah Tablet**: Press `Tab` to open/close the tablet
-- **Zoom control**: Use `PgUp`/`PgDn` to zoom in/out with the tablet
-- **Improved camera fluidity**: Enhanced sensitivity and linear response
-- Automatic **cursor lock** to Cemu window while playing
-- Optimized sensitivity and deadzone for smooth control
-- No driver like vJoy or ViGEm needed
-- Fully configurable, standalone, AutoHotkey v2 script
-
-### v3 - Hook-free rewrite (Cemu crash fix)
-
-The script has been completely rewritten to avoid crashing Cemu. Previous versions used AHK keyboard/mouse hooks (`~LButton::`, `~RButton::`, etc.) which installed low-level `WH_KEYBOARD_LL` and `WH_MOUSE_LL` hooks system-wide. These hooks interfered with Cemu's input pipeline and caused consistent crashes ~1 minute after launch.
-
-**What changed:**
-- **Zero hooks** - `InstallKeybdHook false` + `InstallMouseHook false`, no hotkey directives
-- **Polling-based input** - All button states are read via `GetKeyState()` in a timer loop instead of intercepting input events
-- **Win32 API for mouse** - Uses `GetCursorPos`/`SetCursorPos` instead of `MouseGetPos`/`MouseMove` to avoid injecting synthetic `WM_MOUSEMOVE` events
-- **Zoom on PgUp/PgDn** - Mouse wheel cannot be polled, so zoom is now mapped to `PgUp`/`PgDn` keys
+Play **The Legend of Zelda: Breath of the Wild** on **Cemu** using only a **QWERTY keyboard and mouse**—with smooth analog-like camera movement, automatic cursor hiding, and a quick `F1` unlock toggle—without needing vJoy or a physical controller.
 
 ---
 
-## Cemu Keyboard Input Configuration
-
-To use this script, make sure Cemu is set to **Keyboard [Keyboard]** and you configure the key bindings like this:
-
-| Stick/Action       | Key  |
-|--------------------|------|
-| Left Stick Up      | `Z`  |
-| Left Stick Down    | `S`  |
-| Left Stick Left    | `Q`  |
-| Left Stick Right   | `D`  |
-| Right Stick Up     | `U`  |
-| Right Stick Down   | `I`  |
-| Right Stick Left   | `O`  |
-| Right Stick Right  | `P`  |
-| Right Stick Click  | `Y`  |
-| A / B / X / Y      | `L`, `M`, `Y`, `V` (example)
-| ZL (Crouch)        | `CTRL GAUCHE` - Important for crouching
-| ZR                 | Your choice
-| D-Pad              | Your choice
-
-You can import the exact controller configuration using the file:
-
-```
-2025-05-08-19-48.xml
-```
-
-Simply place it in your `Cemu/controllerProfiles/` folder, then load it in Cemu from the Input Settings using the "Load" button.
+## What's New in This Updated Setup
+* **Standard QWERTY (`WASD`) Layout:** Converted from the original French AZERTY layout (`ZQSD`) so you can walk with `W`, `A`, `S`, `D` right out of the box.
+* **`F1` Cursor Lock / Unlock Toggle:** Press `F1` at any time inside Cemu to freeze camera tracking and bring back your visible mouse pointer for navigating Cemu menus.
+* **Auto-Hide Cursor:** Automatically hides the Windows arrow while playing so it doesn't sit in the middle of your screen in windowed or fullscreen mode.
+* **Hook-Free & Crash-Free:** Uses low-level polling instead of global keyboard/mouse hooks so Cemu won't crash after a minute of play.
 
 ---
 
-## How to Use
+## Step-by-Step Setup Guide (First-Time Users)
 
-1. **Install [AutoHotkey v2](https://www.autohotkey.com/download/)**
-2. Download this repository
-3. Launch `MouseToKey_Cemu_v2.ahk` by double-clicking it
-4. Open Cemu, load the provided keyboard profile
-5. Play BOTW with your keyboard and mouse!
+### Step 1: Install AutoHotkey v2
+1. Download and install **AutoHotkey v2** from [autohotkey.com](https://www.autohotkey.com/download/). *(Make sure it is **v2.0+**, not v1.1).*
 
----
+### Step 2: Load the Controller Profile in Cemu
+1. **Do NOT run the `.ahk` script yet** (otherwise your mouse will lock before you finish clicking Cemu's menus).
+2. Open your Cemu folder and look for the **`controllerProfiles`** subfolder.
+3. Copy **`BotW_QWERTY_MouseKeyboard.xml`** into `Cemu/controllerProfiles/`.
+4. Open **Cemu** and go to **Options > Input settings** in the top menu bar.
+5. Under **Controller 1**, set:
+   * **Emulated controller:** `Wii U GamePad`
+   * **Controller:** `Keyboard [Keyboard]`
+6. Click the **Profile** dropdown at the top, select **`BotW_QWERTY_MouseKeyboard`**, and click **Load**.
+7. Close the Input settings window.
 
-## Controls
-
-| Input                    | Action                                |
-|--------------------------|---------------------------------------|
-| Mouse Move               | Right stick (camera)                  |
-| Left Click (hold)        | Attack / Draw bow (release to shoot)  |
-| Right Click (hold)       | Shield / Aim                          |
-| Middle Click             | Special action                        |
-| `PgUp` key               | Zoom In (Sheikah Tablet)              |
-| `PgDn` key               | Zoom Out (Sheikah Tablet)             |
-| `V` key                  | Crouch / Sneak                        |
-| `Tab` key                | Open/Close Sheikah Tablet             |
-
----
-
-## Configuration
-
-- Press `Alt+Tab` to release the mouse if needed.
-- **To disable cursor locking**, set `enableCursorLock := false` in the script.
-
-### Camera sensitivity
-
-You can adjust camera sensitivity in the script by modifying these variables:
-
-```ahk
-global r := 50        ; Camera sensitivity (higher = more sensitive)
-global k := 0.01      ; Deadzone (lower = more reactive)
-global nnp := 1.0     ; Non-linearity (1.0 = linear, <1 = more sensitive at center)
-```
+### Step 3: Launch the Game & Activate the Script
+1. Double-click **The Legend of Zelda: Breath of the Wild** in Cemu to start the game.
+2. Press **`Alt + Tab`** (or the **Windows key**) to switch to your desktop/folder.
+3. Double-click **`MouseToKey_Cemu_v2_QWERTY.ahk`** to start the mouse-and-keyboard script.
+4. Click back into the Cemu game window. Your cursor will automatically lock and disappear so you can move the camera freely!
 
 ---
 
-## Credits
+## Complete Control Layout
 
-- Inspired by mouse2joystick concepts
-- Built entirely in **AutoHotkey v2**
-- Developed and tuned by a BOTW/Cemu keyboard+mouse player
+### Mouse & Camera Controls
+| Input | GamePad Equivalent | In-Game Action |
+| :--- | :--- | :--- |
+| **Mouse Move** | Right Stick | Rotate camera |
+| **Left Click (Hold)** | `Y` Button | Melee attack / Draw bow (release to shoot) |
+| **Right Click (Hold)** | `ZL` Trigger | Raise shield / Target lock-on / Aim bow |
+| **Middle Click** | `L` Bumper | Use Sheikah Slate rune (Magnesis, Bombs, etc.) |
+| **`F1` Key** | *Script Toggle* | **Lock / Unlock mouse cursor** for menus |
+
+### Keyboard Controls (QWERTY)
+| Key | GamePad Equivalent | In-Game Action |
+| :--- | :--- | :--- |
+| **`W` / `A` / `S` / `D`** | Left Stick | Move Link |
+| **`Space`** | `X` Button | Jump / Open Paraglider |
+| **`Left Shift`** | `B` Button | Sprint / Put away weapon / Cancel in menus |
+| **`E`** | `A` Button | Interact / Pick up / Talk / Confirm in menus |
+| **`R`** | `R` Bumper | Throw weapon |
+| **`F`** | `+` (Plus) | Open Inventory & System menu |
+| **`Tab`** | `-` (Minus) | Open / Close Sheikah Slate Map |
+| **`V`** | Left Stick Click | Crouch / Sneak |
+| **`Up` / `Down` / `Left` / `Right` Arrows** | D-Pad | Quick-switch runes, shields, weapons, or whistle |
+| **`PgUp` / `PgDn`** | D-Pad Up / Down | Zoom in / out with Sheikah Slate scope |
 
 ---
 
-## Files in this repo
+## Beginner Tips & Troubleshooting
 
-```
-2025-05-08-19-48.xml      - Keyboard profile for Cemu (place in controllerProfiles/)
-MouseToKey_Cemu_v2.ahk    - The main script
-README.md                 - This file
-```
+* **How do I click Cemu's top menu bar (`File`, `Options`, etc.)?**
+  Press **`F1`** once. Your mouse arrow will reappear and unlock so you can click menus normally. Press **`F1`** again when you are ready to play.
+* **How do I navigate Breath of the Wild's inventory and map?**
+  *Breath of the Wild* does not support a mouse cursor inside its inventory or map screens. Use **`W/A/S/D`** (or the **Arrow keys**) to highlight items, **`E`** to select, and **`Left Shift`** to go back.
+* **Why is my mouse still stuck after closing Cemu?**
+  Look at the bottom-right Windows system tray (near the clock), right-click the green **`H`** (AutoHotkey) icon, and click **Exit**. If needed, press **`Ctrl + Shift + Esc`** to open Task Manager and end any **AutoHotkey** tasks.
+* **How do I change camera sensitivity?**
+  Right-click **`MouseToKey_Cemu_v2_QWERTY.ahk`**, choose **Edit script** (open in Notepad), and adjust these values near the top:
+  ```ahk
+  global r := 50        ; Camera sensitivity (lower = faster/more sensitive, higher = slower/smoother)
+  global k := 0.01      ; Deadzone (lower = more reactive to tiny mouse movements)
+  global nnp := 1.0     ; Response curve (1.0 = linear)
+  ```
+  Save the file and double-click it again to reload your changes.
+
+---
+
+## Files Included
+
+* **`BotW_QWERTY_MouseKeyboard.xml`** — Pre-configured QWERTY keyboard profile for Cemu (place inside `Cemu/controllerProfiles/`).
+* **`MouseToKey_Cemu_v2_QWERTY.ahk`** — AutoHotkey v2 mouse-to-camera script with `F1` toggle and auto-hide cursor.
+* **`README.md`** — This setup and troubleshooting guide.
