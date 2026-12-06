@@ -2,45 +2,44 @@
 #SingleInstance Force
 
 ; ============================================================================
-; Script de contrôle souris/clavier pour Zelda: Breath of the Wild (Cemu)
+; Mouse & Keyboard Control Script for Zelda: Breath of the Wild (Cemu)
 ; ============================================================================
-; VERSION SANS HOOKS - utilise le polling (GetAsyncKeyState) au lieu
-; d'intercepter les inputs. Compatible avec Cemu sans crash.
+; HOOK-FREE VERSION - uses polling (GetKeyState) instead of input hooks
+; so Cemu never crashes.
 ;
-; CONTRÔLES :
-; - Souris : Déplacer la caméra
-; - Clic gauche : Attaque / Tir à l'arc (maintenir pour viser)
-; - Clic droit : Bouclier / Viser
-; - Clic milieu : Action spéciale
-; - Touche V : Se baisser (crouch/sneak)
-; - Touche Tab : Ouvrir/fermer la tablette Sheikah
-; - Molette haut/bas : Zoomer/Dézoomer (via PgUp/PgDn car polling molette impossible)
-;
-; CONFIGURATION CEMU REQUISE :
-; - Stick droit : u (haut), i (bas), o (gauche), p (droite)
-; - Bouton A : l
-; - Bouton B : m
-; - Bouton X : y
-; - ZL (crouch) : Ctrl gauche
-;
+; CONTROLS (Paired with BotW_QWERTY_MouseKeyboard.xml):
+; - F1 Key        : Lock / Unlock mouse cursor (Toggle for menus)
+; - Mouse Move    : Camera (Right Stick: U, I, O, P)
+; - Left Click    : Attack / Bow Fire (Y button -> L)
+; - Right Click   : Shield / Lock-On / Bow Aim (ZL button -> LCtrl)
+; - Middle Click  : Rune / Special Ability (L button -> 1)
+; - WASD          : Move Link (Left Stick)
+; - Space         : Jump / Paraglider (X button)
+; - Left Shift    : Sprint / Cancel / Back (B button)
+; - E Key         : Interact / Pick Up / Confirm (A button)
+; - R Key         : Throw Weapon / Secondary Ability (R button)
+; - F Key         : Open Inventory / Pause Menu (+ button)
+; - Tab Key       : Open Sheikah Slate Map (- button -> M)
+; - V Key         : Crouch / Sneak (Left Stick Click -> P)
+; - Arrow Keys    : D-Pad (Up/Down/Left/Right for Quick-Select & Whistle)
+; - PgUp / PgDn   : Zoom In / Zoom Out (Up/Down Arrow keys)
 ; ============================================================================
 
-; === PAS DE HOOKS ===
-; On n'utilise AUCUN hotkey (pas de ~LButton::, etc.)
-; Tout est géré par polling dans un timer
 SendMode "Input"
 SetKeyDelay -1, -1
 SetMouseDelay -1
 InstallKeybdHook false
 InstallMouseHook false
 
-; Variables globales
+; Global state
 global threshold := 2
 global holdTimer := Map()
 global keys := Map("Up", false, "Down", false, "Left", false, "Right", false)
-global enableCursorLock := true
+global isPaused := false
+global cursorHidden := false
 
-; État des boutons (polling)
+; Button polling states
+global prevF1Key := false
 global prevLButton := false
 global prevRButton := false
 global prevMButton := false
@@ -49,32 +48,27 @@ global prevTabKey := false
 global prevPgUp := false
 global prevPgDn := false
 
-; Touches associées aux directions (caméra)
+; Toggle key to lock/unlock mouse
+global togglePauseKey := "F1"
+
+; Camera directions (Right Stick in Cemu)
 global keyRight := "p"
 global keyLeft := "o"
 global keyUp := "u"
 global keyDown := "i"
 
-; Touches associées aux clics de souris
-global mouseLeftKey := "l"      ; Attaque / Tir à l'arc
-global mouseRightKey := "m"     ; Bouclier / Viser
-global mouseMiddleKey := "y"    ; Action spéciale
+; Mouse button mappings (Matches BotW_QWERTY_MouseKeyboard.xml)
+global mouseLeftKey := "l"      ; Y button (Attack / Shoot Bow)
+global mouseRightKey := "LCtrl" ; ZL button (Shield / Target / Aim)
+global mouseMiddleKey := "1"    ; L button (Use Rune)
 
-; Touche pour se baisser (crouch)
-global crouchKey := "LCtrl"
+; Extra keyboard mappings
+global crouchKey := "p"         ; Left Stick Click (Crouch)
+global sheikahTabletKey := "m"  ; Minus (-) button (Sheikah Slate Map)
+global zoomInKey := "Up"        ; D-Pad Up
+global zoomOutKey := "Down"     ; D-Pad Down
 
-; Touches pour la tablette Sheikah et le zoom
-global sheikahTabletKey := "2"
-global zoomInKey := "c"
-global zoomOutKey := "w"
-
-; Résolution de l'écran
-global screenWidth := A_ScreenWidth
-global screenHeight := A_ScreenHeight
-global centerX := screenWidth // 2
-global centerY := screenHeight // 2
-
-; Paramètres du cercle virtuel pour la caméra
+; Virtual joystick circle parameters
 global r := 50
 global k := 0.01
 global nnp := 1.0
@@ -83,35 +77,74 @@ global invertedY := 0
 global pmX := invertedX ? -1 : 1
 global pmY := invertedY ? -1 : 1
 
-; Un seul timer pour tout gérer
-SetTimer(MainLoop, 16)
-if (enableCursorLock)
-    SetTimer(LockCursorInCemu, 200)
+; Restore cursor automatically if script exits
+OnExit(RestoreCursorOnExit)
 
-; ==== BOUCLE PRINCIPALE (POLLING) ====
+; Single main loop timer (16ms ~ 60Hz)
+SetTimer(MainLoop, 16)
+
+; ==== MAIN LOOP (POLLING) ====
 
 MainLoop()
 {
+    global isPaused, prevF1Key, togglePauseKey
     global prevLButton, prevRButton, prevMButton, prevVKey, prevTabKey
     global prevPgUp, prevPgDn
     global mouseLeftKey, mouseRightKey, mouseMiddleKey
     global crouchKey, sheikahTabletKey, zoomInKey, zoomOutKey
 
-    ; Vérifier que Cemu est actif
+    ; Check if Cemu is the active window
+    hwnd := 0
     try {
-        if WinGetProcessName("A") != "Cemu.exe"
+        hwnd := WinExist("ahk_exe Cemu.exe")
+        if (!hwnd || !WinActive("ahk_id " hwnd))
         {
             ReleaseAll()
+            UnlockAndShowCursor()
             return
         }
     } catch {
+        UnlockAndShowCursor()
         return
     }
 
-    ; === Mouvement caméra ===
+    ; === Toggle Lock / Unlock with F1 ===
+    ; Uses both GetKeyState and GetAsyncKeyState so F1 works reliably in fullscreen
+    curF1Key := GetKeyState(togglePauseKey, "P") || (DllCall("GetAsyncKeyState", "Int", 0x70, "Short") & 0x8000)
+    if (curF1Key && !prevF1Key)
+    {
+        isPaused := !isPaused
+        if (isPaused)
+        {
+            ReleaseAll()
+            UnlockAndShowCursor()
+        }
+        else
+        {
+            ; Center cursor immediately when re-locking
+            WinGetPos(&winX, &winY, &winW, &winH, "ahk_id " hwnd)
+            DllCall("SetCursorPos", "Int", winX + (winW // 2), "Int", winY + (winH // 2))
+        }
+    }
+    prevF1Key := curF1Key
+
+    ; If unlocked/paused, keep cursor free and visible
+    if (isPaused)
+    {
+        UnlockAndShowCursor()
+        return
+    }
+
+    ; Lock cursor inside Cemu window and hide pointer
+    WinGetPos(&winX, &winY, &winW, &winH, "ahk_id " hwnd)
+    centerX := winX + (winW // 2)
+    centerY := winY + (winH // 2)
+    LockAndHideCursor(winX, winY, winW, winH)
+
+    ; === Camera Movement ===
     mouse2joystick(r, 0, centerX, centerY)
 
-    ; Relâcher les touches de direction après un délai si plus de mouvement
+    ; Release camera direction keys if movement stops
     for dir, time in holdTimer
     {
         if keys[dir] && (A_TickCount - time > 100)
@@ -121,9 +154,9 @@ MainLoop()
         }
     }
 
-    ; === Polling des boutons souris et touches ===
+    ; === Mouse & Extra Key Polling ===
 
-    ; Clic gauche
+    ; Left Click -> Attack (Y)
     curLButton := GetKeyState("LButton", "P")
     if (curLButton && !prevLButton)
         SendInput("{" mouseLeftKey " down}")
@@ -131,7 +164,7 @@ MainLoop()
         SendInput("{" mouseLeftKey " up}")
     prevLButton := curLButton
 
-    ; Clic droit
+    ; Right Click -> Shield / Aim (ZL)
     curRButton := GetKeyState("RButton", "P")
     if (curRButton && !prevRButton)
         SendInput("{" mouseRightKey " down}")
@@ -139,7 +172,7 @@ MainLoop()
         SendInput("{" mouseRightKey " up}")
     prevRButton := curRButton
 
-    ; Clic milieu
+    ; Middle Click -> Rune (L)
     curMButton := GetKeyState("MButton", "P")
     if (curMButton && !prevMButton)
         SendInput("{" mouseMiddleKey " down}")
@@ -147,7 +180,7 @@ MainLoop()
         SendInput("{" mouseMiddleKey " up}")
     prevMButton := curMButton
 
-    ; Touche V (crouch)
+    ; V Key -> Crouch
     curVKey := GetKeyState("v", "P")
     if (curVKey && !prevVKey)
         SendInput("{" crouchKey " down}")
@@ -155,7 +188,7 @@ MainLoop()
         SendInput("{" crouchKey " up}")
     prevVKey := curVKey
 
-    ; Touche Tab (tablette Sheikah)
+    ; Tab Key -> Sheikah Slate Map (-)
     curTabKey := GetKeyState("Tab", "P")
     if (curTabKey && !prevTabKey)
         SendInput("{" sheikahTabletKey " down}")
@@ -163,7 +196,7 @@ MainLoop()
         SendInput("{" sheikahTabletKey " up}")
     prevTabKey := curTabKey
 
-    ; PgUp = Zoom in (remplace la molette haut)
+    ; PgUp -> Zoom In (D-Pad Up)
     curPgUp := GetKeyState("PgUp", "P")
     if (curPgUp && !prevPgUp)
         SendInput("{" zoomInKey " down}")
@@ -171,7 +204,7 @@ MainLoop()
         SendInput("{" zoomInKey " up}")
     prevPgUp := curPgUp
 
-    ; PgDn = Zoom out (remplace la molette bas)
+    ; PgDn -> Zoom Out (D-Pad Down)
     curPgDn := GetKeyState("PgDn", "P")
     if (curPgDn && !prevPgDn)
         SendInput("{" zoomOutKey " down}")
@@ -180,7 +213,54 @@ MainLoop()
     prevPgDn := curPgDn
 }
 
-; ==== GESTION MOUVEMENT SOURIS ====
+; ==== CURSOR LOCK & VISIBILITY ====
+
+LockAndHideCursor(X, Y, W, H)
+{
+    global cursorHidden
+    RECT := Buffer(16, 0)
+    NumPut("Int", X, RECT, 0)
+    NumPut("Int", Y, RECT, 4)
+    NumPut("Int", X + W, RECT, 8)
+    NumPut("Int", Y + H, RECT, 12)
+    DllCall("ClipCursor", "Ptr", RECT)
+
+    if (!cursorHidden)
+    {
+        SetBlankCursor()
+        cursorHidden := true
+    }
+}
+
+UnlockAndShowCursor()
+{
+    global cursorHidden
+    DllCall("ClipCursor", "Ptr", 0)
+    if (cursorHidden)
+    {
+        DllCall("SystemParametersInfo", "UInt", 0x0057, "UInt", 0, "Ptr", 0, "UInt", 0)
+        cursorHidden := false
+    }
+}
+
+SetBlankCursor()
+{
+    AndMask := Buffer(128, 0xFF)
+    XorMask := Buffer(128, 0x00)
+    for cursorID in [32512, 32513, 32514, 32515, 32516, 32642, 32643, 32644, 32645, 32646, 32648, 32649, 32650]
+    {
+        hCursor := DllCall("CreateCursor", "Ptr", 0, "Int", 0, "Int", 0, "Int", 32, "Int", 32, "Ptr", AndMask, "Ptr", XorMask, "Ptr")
+        if (hCursor)
+            DllCall("SetSystemCursor", "Ptr", hCursor, "UInt", cursorID)
+    }
+}
+
+RestoreCursorOnExit(*)
+{
+    UnlockAndShowCursor()
+}
+
+; ==== MOUSE TO JOYSTICK MATH ====
 
 mouse2joystick(r, dr, OX, OY)
 {
@@ -195,7 +275,6 @@ mouse2joystick(r, dr, OX, OY)
     Y := rawY - OY
     RR := sqrt(X**2 + Y**2)
 
-    ; Si la souris n'a pas bougé, rien à faire
     if (RR < 1)
     {
         Release("Right", keyRight)
@@ -385,33 +464,6 @@ scale(phi, lb, ub)
     return (phi - ub) / (lb - ub)
 }
 
-; ==== VERROUILLAGE CURSEUR ====
-
-LockCursorInCemu()
-{
-    if (!enableCursorLock)
-        return
-
-    hwnd := WinExist("ahk_exe Cemu.exe")
-    if !hwnd
-        return
-
-    if WinActive("ahk_id " hwnd)
-    {
-        WinGetPos(&X, &Y, &W, &H, "ahk_id " hwnd)
-        RECT := Buffer(16, 0)
-        NumPut("Int", X, RECT, 0)
-        NumPut("Int", Y, RECT, 4)
-        NumPut("Int", X + W, RECT, 8)
-        NumPut("Int", Y + H, RECT, 12)
-        DllCall("ClipCursor", "Ptr", RECT)
-    }
-    else
-    {
-        DllCall("ClipCursor", "Ptr", 0)
-    }
-}
-
 ; ==== UTILS ====
 
 Press(dir, key)
@@ -434,8 +486,8 @@ Release(dir, key)
 
 ReleaseAll()
 {
-    global prevLButton, prevRButton, prevMButton, prevVKey, prevTabKey
-    global mouseLeftKey, mouseRightKey, mouseMiddleKey, crouchKey, sheikahTabletKey
+    global prevLButton, prevRButton, prevMButton, prevVKey, prevTabKey, prevPgUp, prevPgDn
+    global mouseLeftKey, mouseRightKey, mouseMiddleKey, crouchKey, sheikahTabletKey, zoomInKey, zoomOutKey
 
     for dir, key in keys
     {
@@ -466,6 +518,16 @@ ReleaseAll()
     {
         SendInput("{" sheikahTabletKey " up}")
         prevTabKey := false
+    }
+    if (prevPgUp)
+    {
+        SendInput("{" zoomInKey " up}")
+        prevPgUp := false
+    }
+    if (prevPgDn)
+    {
+        SendInput("{" zoomOutKey " up}")
+        prevPgDn := false
     }
 }
 
