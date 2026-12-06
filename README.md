@@ -1,5 +1,10 @@
 # Cemu Mouse & Keyboard Controls (QWERTY & Beginner-Friendly Edition)
 
+> [!IMPORTANT]
+> **This fork has moved to its own repo: [gameanimeking-coder/Cemu-BotW-MouseKeyboard](https://github.com/gameanimeking-coder/Cemu-BotW-MouseKeyboard).**
+>
+> While tuning these controls for a real mouse and keyboard, the script was rewritten so much that it became a new project: separate melee and bow modes, right click to lock on or aim, left click to attack or shoot, mouse and scroll-wheel menu navigation, scroll-wheel quick-select, and fixes for random crouching, the bow cancelling itself, `Q` quitting Cemu, and an invisible mouse pointer after the script ends. Get the latest version there; the files below are the older v2 setup.
+
 Play **The Legend of Zelda: Breath of the Wild** on **Cemu** using only a **QWERTY keyboard and mouse**—with smooth camera movement, automatic cursor hiding, and a quick `F1` unlock toggle—without needing vJoy or a physical controller.
 
 ---
