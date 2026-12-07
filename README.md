@@ -79,6 +79,7 @@ Hold the number key, pick with the **scroll wheel** (or by moving the mouse), th
 | **`Tab`** | Open / close the **map** (Sheikah Slate) |
 | **Left click** / **Right click** | Previous / next **page** (Adventure Log, Inventory, System) |
 | **Scroll wheel** | Previous / next **category** (weapons, bows, shields, armor, materials, food, key items) |
+| **Mouse 4** / **Mouse 5** (thumb buttons) | Previous / next **category**, also in **shops** (where the scroll wheel moves between slots) |
 | **`W` `A` `S` `D`** | Move between item slots |
 | **`E`** | Select / use / equip (for example: pick a food, then **Eat**) |
 | **Middle click** | **Sort** the items in the current category |
@@ -95,6 +96,7 @@ Hold the number key, pick with the **scroll wheel** (or by moving the mouse), th
 | **`F2`** | **Calibrate the camera** once (see [Setup step 4](#4-tune-the-camera)) |
 | **`-`** / **`=`** | Lower / raise **mouse sensitivity** (shown top-left, remembered) |
 | **`[`** / **`]`** | Camera stops **sooner** / **later** after your hand stops (shown top-left, remembered) |
+| **Mouse 4** / **Mouse 5** (thumb buttons) | Previous / next **category**, anywhere: **shops**, inventory, map. In normal play it just nudges the camera a little |
 | **Scroll wheel** | While playing: **D-pad Up / Down** (Magnesis push / pull, zoom). While holding `1` / `2` / `3`: previous / next item. In menus: previous / next category |
 
 ### Every Wii U GamePad button, and what to press
@@ -150,6 +152,7 @@ The game's on-screen prompts show Wii U GamePad buttons, and the same button doe
 * **...glide?** Jump with `Space`, then press `Space` again in the air.
 * **...call my horse?** Tap `4`.
 * **...click Cemu's menus (File, Options)?** Press `F1`, click what you need, press `F1` again.
+* **...switch item category in a shop?** Use the mouse **thumb buttons**: **Mouse 4** (back) = previous, **Mouse 5** (forward) = next. Shops open by talking (`E`), so the scroll wheel there still moves between slots.
 
 ---
 
@@ -213,6 +216,8 @@ Right-click the green **H** in the tray and choose **Exit**. Don't end it from T
   Press `F1` to free the mouse, and `F1` again to go back to playing.
 * **My mouse pointer is invisible or flickers in Windows after playing.**
   The script was ended from Task Manager or crashed while the pointer was hidden. Start the script again (it fixes the pointer when it starts) and close it from the tray icon. Or open **Settings > Accessibility > Mouse pointer and touch**, change the pointer style and change it back.
+* **The camera doesn't move with the `_DSU` profile.**
+  Check the script is running (green **H** in the tray). If you restarted the script while Cemu was open, it reconnects to Cemu by itself within a second. If the camera still doesn't move, reload the profile once in **Options > Input settings**.
 * **Nothing happens when I press keys or move the mouse.**
   Check the green **H** is in the tray (the script is running), and that you loaded the **`BotW_QWERTY_MouseKeyboard`** profile in Cemu (Setup step 2).
 * **Holding `1`, `2` or `3` shows an empty list.**

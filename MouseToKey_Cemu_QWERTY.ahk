@@ -70,6 +70,7 @@ global calibStart := 0
 global camMinPulseMs := 20
 try camMinPulseMs := Integer(IniRead(settingsFile, "Camera", "MinPulseMs", 20))
 global prevMinusKey := false, prevPlusKey := false, prevF2Key := false, prevLBrKey := false, prevRBrKey := false
+global prevX1Button := false, prevX2Button := false
 ; Analog camera through Cemu's DSU controller (see "ANALOG RIGHT STICK" below)
 ; camSmoothMs : how smoothly a mouse movement is spread out (higher = smoother, a little more delay)
 ; stickMin    : smallest stick tilt the game reacts to; raise it (0.15, 0.2) if the tiniest moves do nothing
@@ -78,7 +79,7 @@ global camSmoothMs := 33, stickMin := 0.1
 try camSmoothMs := Integer(IniRead(settingsFile, "Camera", "SmoothMs", 33))
 try stickMin := Float(IniRead(settingsFile, "Camera", "StickMin", 0.1))
 global dsuOk := false, dsuSock := 0, dsuServerId := 0, dsuRecv := 0, dsuFrom := 0, dsuClient := 0
-global dsuLastReq := 0, dsuSubAt := 0, dsuPacketNo := 0, dsuActive := false
+global dsuLastReq := 0, dsuSubAt := 0, dsuPacketNo := 0, dsuActive := false, dsuProbeUntil := 0, dsuSavedPort := 0
 global camAnalogX := 0.0, camAnalogY := 0.0, camSentX := 0.0, camSentY := 0.0
 
 ; Global state
@@ -200,7 +201,7 @@ GameTick()
     global mouseLeftKey, mouseRightKey, mouseMiddleKey, shieldKey, crouchKey, scopeKey, sheikahTabletKey
     global dpadUpKey, dpadDownKey, dpadLeftKey, dpadRightKey, tabRightKey
     global bowMode, menuOpenedBy, aimHeld, arrowHeld, rearmAt, autoAim, autoAimReadyAt, leftOwner
-    global prevXKey, prevFKey, prevTabMenu, prevShiftKey, wheelQueue
+    global prevXKey, prevFKey, prevTabMenu, prevShiftKey, wheelQueue, prevX1Button, prevX2Button
 
     ; Only act on Cemu's game window (its title shows "FPS:" while a game runs).
     ; Cemu's dialogs (Input settings, Graphic packs, game list) are ignored so
@@ -326,6 +327,16 @@ GameTick()
     SetRawMouse(true)
     if !wheelWanted
         wheelQueue := 0
+
+    ; Mouse 4 / Mouse 5 (thumb buttons) = previous / next category: one short
+    ; right-stick tap each, anywhere (shops, inventory, map). Same taps as the
+    ; scroll wheel in menus, so it works with the analog and the keyboard camera.
+    curX1 := IsKeyDown(0x05), curX2 := IsKeyDown(0x06)
+    if (curX1 && !prevX1Button)
+        wheelQueue := Max(-5, wheelQueue - 1)
+    if (curX2 && !prevX2Button)
+        wheelQueue := Min(5, wheelQueue + 1)
+    prevX1Button := curX1, prevX2Button := curX2
 
     ; Bow mode: holding 1 (bows) or 2 (arrows) aims for you, because BotW only
     ; lists bows/arrows while aiming. The D-Pad press waits until the aim is in.
@@ -548,6 +559,48 @@ DsuInit()
     dsuServerId := Random(1, 0x7FFFFFFF)
     dsuRecv := Buffer(128, 0), dsuFrom := Buffer(16, 0), dsuClient := Buffer(16, 0)
     dsuOk := true
+    DsuReconnect()
+}
+
+; Cemu's DSU client only asks for more data after it receives some (ping-pong).
+; If the script restarts while Cemu runs, that chain breaks and Cemu never asks
+; again. So the script remembers Cemu's port, and on start, if Windows confirms
+; that port still belongs to Cemu.exe, it sends Cemu a few centred packets: Cemu
+; answers, and the analog camera is back without touching Cemu.
+DsuReconnect()
+{
+    global dsuClient, dsuProbeUntil, settingsFile, dsuSavedPort
+    port := 0
+    try port := Integer(IniRead(settingsFile, "DSU", "CemuPort", 0))
+    cemuPid := ProcessExist("Cemu.exe")
+    dsuSavedPort := port
+    if (!port || !cemuPid || !DsuPortOwnedBy(port, cemuPid))
+        return
+    NumPut("UShort", 2, dsuClient, 0)
+    NumPut("UShort", DllCall("ws2_32\htons", "UShort", port, "UShort"), dsuClient, 2)
+    NumPut("UInt", 0x0100007F, dsuClient, 4)
+    dsuProbeUntil := A_TickCount + 10000
+}
+
+; True if Windows lists this UDP port as opened by process pid
+DsuPortOwnedBy(port, pid)
+{
+    size := 0
+    DllCall("iphlpapi\GetExtendedUdpTable", "Ptr", 0, "UInt*", &size, "Int", 0, "UInt", 2, "Int", 1, "UInt", 0)
+    if (!size)
+        return false
+    tbl := Buffer(size, 0)
+    if DllCall("iphlpapi\GetExtendedUdpTable", "Ptr", tbl, "UInt*", &size, "Int", 0, "UInt", 2, "Int", 1, "UInt", 0)
+        return false
+    loop NumGet(tbl, 0, "UInt")
+    {
+        row := 4 + (A_Index - 1) * 12                    ; MIB_UDPROW_OWNER_PID: addr, port, pid
+        p := NumGet(tbl, row + 4, "UInt") & 0xFFFF
+        p := ((p & 0xFF) << 8) | (p >> 8)                 ; network -> host byte order
+        if (p = port && NumGet(tbl, row + 8, "UInt") = pid)
+            return true
+    }
+    return false
 }
 
 DsuClose()
@@ -564,7 +617,7 @@ DsuClose()
 ; Read every request Cemu sent since the last tick (never blocks)
 DsuPoll()
 {
-    global dsuOk, dsuSock, dsuRecv, dsuFrom, dsuClient, dsuLastReq, dsuSubAt
+    global dsuOk, dsuSock, dsuRecv, dsuFrom, dsuClient, dsuLastReq, dsuSubAt, dsuSavedPort, settingsFile
     if (!dsuOk)
         return
     loop 64
@@ -609,6 +662,12 @@ DsuPoll()
                     dsuSubAt := A_TickCount
                 dsuLastReq := A_TickCount
                 DllCall("RtlMoveMemory", "Ptr", dsuClient, "Ptr", dsuFrom, "Ptr", 16)
+                port := DllCall("ws2_32\ntohs", "UShort", NumGet(dsuFrom, 2, "UShort"), "UShort")
+                if (port != dsuSavedPort)                        ; remember Cemu's port for DsuReconnect
+                {
+                    dsuSavedPort := port
+                    try IniWrite(port, settingsFile, "DSU", "CemuPort")
+                }
             }
         }
     }
@@ -656,13 +715,14 @@ DsuSendTo(buf, to)
 ; One pad-data packet per tick with the current right stick
 DsuSendData(centre := false)
 {
-    global dsuOk, dsuClient, dsuLastReq, dsuSubAt, dsuPacketNo, camAnalogX, camAnalogY, stickMin, dsuCemuDeadzone
-    if (!dsuOk || !dsuLastReq || A_TickCount - dsuLastReq > 5000)
+    global dsuOk, dsuClient, dsuLastReq, dsuSubAt, dsuPacketNo, camAnalogX, camAnalogY, stickMin, dsuCemuDeadzone, dsuProbeUntil
+    subscribed := dsuLastReq && (A_TickCount - dsuLastReq <= 5000)
+    if (!dsuOk || !(subscribed || A_TickCount < dsuProbeUntil))
         return
     ; stick = analog camera + full-tilt "keys" (scroll-wheel steps, F2 calibration)
     x := camAnalogX + (keys["Right"] ? 1 : 0) - (keys["Left"] ? 1 : 0)
     y := camAnalogY + (keys["Up"] ? 1 : 0) - (keys["Down"] ? 1 : 0)
-    if (centre || A_TickCount - dsuSubAt < 500)                              ; Cemu calibrates the centre on connect
+    if (centre || !subscribed || A_TickCount - dsuSubAt < 500)            ; centred while reconnecting / Cemu calibrates
         x := 0, y := 0
     len := Sqrt(x * x + y * y)
     if (len > 1)
