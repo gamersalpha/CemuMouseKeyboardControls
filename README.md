@@ -162,11 +162,16 @@ Download and install **AutoHotkey v2** from [autohotkey.com](https://www.autohot
 1. Open Cemu's **`controllerProfiles`** folder:
    * Normal install: paste `%APPDATA%\Cemu\controllerProfiles` into the File Explorer address bar and press Enter.
    * Portable install: the `portable\controllerProfiles` folder next to `Cemu.exe`.
-2. Copy **`BotW_QWERTY_MouseKeyboard.xml`** into that folder.
+2. Copy **`BotW_QWERTY_MouseKeyboard_DSU.xml`** (recommended) and **`BotW_QWERTY_MouseKeyboard.xml`** into that folder.
 3. In Cemu, open **Options > Input settings**.
-4. Under **Controller 1**, set **Emulated controller** to `Wii U GamePad` and **Controller** to `Keyboard [Keyboard]`.
-5. In the **Profile** dropdown at the top, pick **`BotW_QWERTY_MouseKeyboard`** and click **Load**.
+4. Under **Controller 1**, set **Emulated controller** to `Wii U GamePad`.
+5. In the **Profile** dropdown at the top, pick **`BotW_QWERTY_MouseKeyboard_DSU`** and click **Load**. The controller list now shows **Keyboard** and **DSUController (Controller 1)**.
 6. Close the Input settings window. Cemu remembers this, so you only do it once.
+
+**Which profile?**
+* **`_DSU` (smooth analog camera):** the keyboard does every button, and the script gives Cemu a real **analog** right stick through Cemu's built-in DSU controller type (over `127.0.0.1` on your own PC; no driver, nothing to install). Small mouse moves turn the camera slowly and smoothly, like a gently pushed stick.
+* **Plain (keyboard camera):** the right stick is the `U` `I` `O` `P` keys, full tilt or nothing, so small turns are a little steppy. Use it if another program (DS4Windows, BetterJoy...) already uses port 26760; the script tells you when that happens.
+* The script picks the right camera by itself: analog while Cemu asks it for DSU data, keys otherwise.
 
 ### 3. Start the game and the script
 1. Start **Breath of the Wild** in Cemu.
@@ -183,7 +188,11 @@ The mouse works like in a PC shooter: **the same mouse distance always turns the
 3. **Your sensitivity (`-` / `=`):** move the mouse and press **`=`** if it turns too little, **`-`** if it turns too much. Each press is about 10%. The top-left shows how many mouse counts (DPI units) make a full 360° turn. Default 2400; at 10250 DPI that is about 6 mm of mouse movement, so high-DPI mice will want a bigger number (for example 8000 = about 2 cm).
 4. **Stop time (`[` / `]`):** if the camera keeps turning after your hand stops, press **`[`** (it stops sooner). If a swipe doesn't turn far enough, press **`]`**. Each press is 0.05 s; the top-left shows the value.
 
-**How it works:** the script reads your mouse directly (Windows Raw Input), so every count of your DPI is used, and Windows pointer speed and the window edge make no difference. Cemu's keyboard right stick is either pushed all the way or not at all, and a fully pushed stick turns at the game's top speed. So each mouse movement becomes how long the stick is held, exactly like pushing a GamePad stick and holding it: one movement turns the camera smoothly, no need to repeat it. A clear move the other way drops what is left, so changing direction is instant. Each push lasts at least one game frame and is held until its turn is done, so slow, steady mouse movements turn the camera in steady pushes instead of the stick flicking on and off. (Tinkerers: `MinPulseMs` in `settings.ini`, default 20 for 60 FPS with FPS++; use 34 if the game runs at 30 FPS.)
+**How it works:** (keyboard camera) the script reads your mouse directly (Windows Raw Input), so every count of your DPI is used, and Windows pointer speed and the window edge make no difference. Cemu's keyboard right stick is either pushed all the way or not at all, and a fully pushed stick turns at the game's top speed. So each mouse movement becomes how long the stick is held, exactly like pushing a GamePad stick and holding it: one movement turns the camera smoothly, no need to repeat it. A clear move the other way drops what is left, so changing direction is instant. Each push lasts at least one game frame and is held until its turn is done, so slow, steady mouse movements turn the camera in steady pushes instead of the stick flicking on and off. (Tinkerers: `MinPulseMs` in `settings.ini`, default 20 for 60 FPS with FPS++; use 34 if the game runs at 30 FPS.)
+
+**With the `_DSU` profile (analog):** the stick is tilted only as much as the movement needs: a slow mouse gives a small tilt and a slow, smooth turn; a fast mouse a big one. The total turn still matches the mouse distance. Two `settings.ini` values (under `[Camera]`) fine-tune it:
+* `SmoothMs` (default 33): how much a movement is spread out. Higher = smoother, slightly more delay.
+* `StickMin` (default 0.1): the smallest tilt the game reacts to. If the tiniest mouse moves do nothing, raise it (0.15, 0.2); if tiny moves turn too much, lower it (0.05).
 
 **What it can't do:** the camera can never turn faster than the game's top speed, so a fast swipe queues up turning the camera still has to do. The **stop time** (step 4) limits that queue: the camera stops at most that long after your hand stops (default 0.2 s). Shorter = stops right away but big swipes turn less; longer = big swipes turn further but the camera keeps going a bit. Cemu's right-stick **Range** slider can't raise the top speed: Cemu caps a keyboard stick at 100% and ignores Range for keys. The same cap sets how fast you move an object with **Magnesis** (the "Move (R)" prompt): the script already pushes the stick fully, so that speed is the game's own.
 
@@ -214,7 +223,8 @@ Right-click the green **H** in the tray and choose **Exit**. Don't end it from T
 ## Files
 
 * **`MouseToKey_Cemu_QWERTY.ahk`**: the AutoHotkey v2 script (mouse camera, Sword / Bow modes, menu controls, scroll-wheel quick-select, `F1` mouse toggle, pointer hiding).
-* **`BotW_QWERTY_MouseKeyboard.xml`**: the Cemu controller profile the script is made for.
+* **`BotW_QWERTY_MouseKeyboard_DSU.xml`**: the Cemu controller profile with the smooth analog camera (keyboard + DSU right stick).
+* **`BotW_QWERTY_MouseKeyboard.xml`**: the keyboard-only Cemu controller profile (camera on `U` `I` `O` `P`).
 * **`README.md`**: this guide.
 * **`settings.ini`** (created when you press `F2`, `-`, `=`, `[` or `]`): your saved camera calibration, sensitivity and stop time.
 

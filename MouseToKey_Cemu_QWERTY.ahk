@@ -70,6 +70,16 @@ global calibStart := 0
 global camMinPulseMs := 20
 try camMinPulseMs := Integer(IniRead(settingsFile, "Camera", "MinPulseMs", 20))
 global prevMinusKey := false, prevPlusKey := false, prevF2Key := false, prevLBrKey := false, prevRBrKey := false
+; Analog camera through Cemu's DSU controller (see "ANALOG RIGHT STICK" below)
+; camSmoothMs : how smoothly a mouse movement is spread out (higher = smoother, a little more delay)
+; stickMin    : smallest stick tilt the game reacts to; raise it (0.15, 0.2) if the tiniest moves do nothing
+global dsuPort := 26760, dsuCemuDeadzone := 0.01   ; must match <rotation><deadzone> in the _DSU profile
+global camSmoothMs := 33, stickMin := 0.1
+try camSmoothMs := Integer(IniRead(settingsFile, "Camera", "SmoothMs", 33))
+try stickMin := Float(IniRead(settingsFile, "Camera", "StickMin", 0.1))
+global dsuOk := false, dsuSock := 0, dsuServerId := 0, dsuRecv := 0, dsuFrom := 0, dsuClient := 0
+global dsuLastReq := 0, dsuSubAt := 0, dsuPacketNo := 0, dsuActive := false
+global camAnalogX := 0.0, camAnalogY := 0.0, camSentX := 0.0, camSentY := 0.0
 
 ; Global state
 global keys := Map("Up", false, "Down", false, "Left", false, "Right", false)
@@ -158,10 +168,30 @@ DebugLog("script started")  ; WM_INPUT: scroll wheel while 1 / 2 / 3 is held
 ; Repair an invisible arrow left by a previous crash / Task Manager kill
 RestoreArrowOnly()
 
-; Safe 16ms (~60Hz) polling loop
-SetTimer(MainLoop, 16)
+DsuInit()
+DllCall("winmm\timeBeginPeriod", "UInt", 1)   ; 1 ms timer while the script runs: steady ~60 ticks a second
 
+; Safe 10 ms polling loop (~65 ticks a second with the 1 ms Windows timer)
+SetTimer(MainLoop, 10)
+
+; Every tick: read Cemu's DSU requests, run the controls, send the analog stick
 MainLoop()
+{
+    global dsuActive, camSentX, camSentY
+    DsuPoll()
+    active := DsuIsActive()
+    if (active != dsuActive)            ; switching keyboard <-> analog camera: let go of the old way first
+    {
+        for dir in ["Right", "Left", "Up", "Down"]
+            Release(dir, getKeyForDirection(dir))
+        dsuActive := active
+        camSentX := 0.0, camSentY := 0.0
+    }
+    GameTick()
+    DsuSendData()
+}
+
+GameTick()
 {
     global isPaused, isLocked, cursorHidden, prevF1Key, togglePauseKey
     global prevMinusKey, prevPlusKey, prevF2Key, calibStart, rawWheelWanted, prevLBrKey, prevRBrKey, dpadWheelNotches, dpadWheelUntil, dpadWheelDir, wheelDpadMs, wheelGuardUntil, prevWheelWanted
@@ -478,6 +508,181 @@ UnlockOnExit(*)
 {
     try ReleaseAll()             ; a key left held would keep the camera spinning in Cemu
     ReleaseLockAndCursor()
+    try DsuClose()               ; centre the analog stick and free the port
+    DllCall("winmm\timeEndPeriod", "UInt", 1)
+}
+
+; ==== ANALOG RIGHT STICK FOR CEMU (DSU, no driver) ====
+; Cemu has a built-in "DSU" controller type that reads controller data from a
+; program over UDP on this PC only (127.0.0.1:26760). The script answers like a
+; tiny DSU controller with just a right stick, so the camera gets a real analog
+; stick: slow mouse = small tilt, fast mouse = full tilt.
+; Used automatically when the Cemu profile BotW_QWERTY_MouseKeyboard_DSU is
+; loaded (Cemu then asks the script for data). With the keyboard-only profile,
+; Cemu asks nothing and the script falls back to the U/I/O/P keys.
+; Traffic: one 100-byte packet per tick (~60 per second) and the small replies
+; Cemu's DSU client expects. Nothing leaves this PC.
+
+DsuInit()
+{
+    global dsuSock, dsuOk, dsuServerId, dsuRecv, dsuFrom, dsuClient
+    dsuOk := false
+    wsa := Buffer(512, 0)
+    if DllCall("ws2_32\WSAStartup", "UShort", 0x0202, "Ptr", wsa, "Int")
+        return
+    dsuSock := DllCall("ws2_32\socket", "Int", 2, "Int", 2, "Int", 17, "Ptr")   ; IPv4, UDP
+    if (dsuSock = -1)
+        return
+    addr := Buffer(16, 0)
+    NumPut("UShort", 2, addr, 0)                                             ; AF_INET
+    NumPut("UShort", DllCall("ws2_32\htons", "UShort", dsuPort, "UShort"), addr, 2)
+    NumPut("UInt", 0x0100007F, addr, 4)                                      ; 127.0.0.1 only
+    if DllCall("ws2_32\bind", "Ptr", dsuSock, "Ptr", addr, "Int", 16, "Int")
+    {
+        DllCall("ws2_32\closesocket", "Ptr", dsuSock)
+        ShowTip("Analog camera off: port " dsuPort " is used by another program (DS4Windows, BetterJoy...?)`nThe keyboard camera still works.", 6000)
+        return
+    }
+    mode := 1
+    DllCall("ws2_32\ioctlsocket", "Ptr", dsuSock, "Int", 0x8004667E, "UInt*", &mode)   ; non-blocking
+    dsuServerId := Random(1, 0x7FFFFFFF)
+    dsuRecv := Buffer(128, 0), dsuFrom := Buffer(16, 0), dsuClient := Buffer(16, 0)
+    dsuOk := true
+}
+
+DsuClose()
+{
+    global dsuOk, dsuSock
+    if (dsuOk)
+    {
+        DsuSendData(true)                                                    ; leave the stick centred
+        DllCall("ws2_32\closesocket", "Ptr", dsuSock)
+        dsuOk := false
+    }
+}
+
+; Read every request Cemu sent since the last tick (never blocks)
+DsuPoll()
+{
+    global dsuOk, dsuSock, dsuRecv, dsuFrom, dsuClient, dsuLastReq, dsuSubAt
+    if (!dsuOk)
+        return
+    loop 64
+    {
+        fromLen := 16
+        n := DllCall("ws2_32\recvfrom", "Ptr", dsuSock, "Ptr", dsuRecv, "Int", dsuRecv.Size, "Int", 0, "Ptr", dsuFrom, "Int*", &fromLen, "Int")
+        if (n = -1)
+        {
+            if (DllCall("ws2_32\WSAGetLastError", "Int") = 10035)            ; nothing more to read
+                break
+            continue                                                         ; e.g. Cemu closed: skip
+        }
+        if (n < 20 || NumGet(dsuRecv, 0, "UInt") != 0x43555344)              ; "DSUC"
+            continue
+        type := NumGet(dsuRecv, 16, "UInt")
+        if (type = 0x100000)                                                 ; protocol version
+        {
+            buf := DsuPacket(24, 0x100000)
+            NumPut("UShort", 1001, buf, 20)
+            DsuSendTo(buf, dsuFrom)
+        }
+        else if (type = 0x100001 && n >= 24)                                 ; which slots exist
+        {
+            count := Min(NumGet(dsuRecv, 20, "Int"), 4)
+            loop count
+            {
+                slot := NumGet(dsuRecv, 23 + A_Index, "UChar")
+                if (slot < 8)
+                {
+                    buf := DsuPacket(32, 0x100001)
+                    DsuSlotInfo(buf, slot)
+                    DsuSendTo(buf, dsuFrom)
+                }
+            }
+        }
+        else if (type = 0x100002 && n >= 22)                                 ; send me pad data
+        {
+            flags := NumGet(dsuRecv, 20, "UChar"), slot := NumGet(dsuRecv, 21, "UChar")
+            if (flags = 0 || (flags & 2) || ((flags & 1) && slot = 0))
+            {
+                if (A_TickCount - dsuLastReq > 2000)
+                    dsuSubAt := A_TickCount
+                dsuLastReq := A_TickCount
+                DllCall("RtlMoveMemory", "Ptr", dsuClient, "Ptr", dsuFrom, "Ptr", 16)
+            }
+        }
+    }
+}
+
+; True while Cemu is actually reading our analog stick
+DsuIsActive()
+{
+    global dsuOk, dsuLastReq
+    return dsuOk && dsuLastReq && (A_TickCount - dsuLastReq < 1500)
+}
+
+DsuPacket(size, type)
+{
+    global dsuServerId
+    buf := Buffer(size, 0)
+    NumPut("UInt", 0x53555344, buf, 0)                                       ; "DSUS"
+    NumPut("UShort", 1001, buf, 4)
+    NumPut("UShort", size - 16, buf, 6)
+    NumPut("UInt", dsuServerId, buf, 12)
+    NumPut("UInt", type, buf, 16)
+    return buf
+}
+
+DsuSlotInfo(buf, slot)
+{
+    NumPut("UChar", slot, buf, 20)
+    if (slot != 0)
+        return                                                               ; only slot 1 exists
+    NumPut("UChar", 2, buf, 21)                                              ; connected
+    NumPut("UChar", 2, buf, 22)                                              ; model
+    NumPut("UChar", 1, buf, 23)                                              ; USB
+    NumPut("UChar", 0x01, buf, 29)                                           ; MAC 00:00:00:00:00:01
+    NumPut("UChar", 0x05, buf, 30)                                           ; battery full
+    NumPut("UChar", 1, buf, 31)                                              ; active
+}
+
+DsuSendTo(buf, to)
+{
+    global dsuSock
+    NumPut("UInt", DllCall("ntdll\RtlComputeCrc32", "UInt", 0, "Ptr", buf, "UInt", buf.Size, "UInt"), buf, 8)
+    DllCall("ws2_32\sendto", "Ptr", dsuSock, "Ptr", buf, "Int", buf.Size, "Int", 0, "Ptr", to, "Int", 16, "Int")
+}
+
+; One pad-data packet per tick with the current right stick
+DsuSendData(centre := false)
+{
+    global dsuOk, dsuClient, dsuLastReq, dsuSubAt, dsuPacketNo, camAnalogX, camAnalogY, stickMin, dsuCemuDeadzone
+    if (!dsuOk || !dsuLastReq || A_TickCount - dsuLastReq > 5000)
+        return
+    ; stick = analog camera + full-tilt "keys" (scroll-wheel steps, F2 calibration)
+    x := camAnalogX + (keys["Right"] ? 1 : 0) - (keys["Left"] ? 1 : 0)
+    y := camAnalogY + (keys["Up"] ? 1 : 0) - (keys["Down"] ? 1 : 0)
+    if (centre || A_TickCount - dsuSubAt < 500)                              ; Cemu calibrates the centre on connect
+        x := 0, y := 0
+    len := Sqrt(x * x + y * y)
+    if (len > 1)
+        x /= len, y /= len, len := 1
+    if (len > 0.0001)
+    {
+        ; game deadzone (stickMin), then undo Cemu's own deadzone so Cemu outputs exactly this
+        target := stickMin + len * (1 - stickMin)
+        k := (dsuCemuDeadzone + target * (1 - dsuCemuDeadzone)) / len
+        x *= k, y *= k
+    }
+    buf := DsuPacket(100, 0x100002)
+    DsuSlotInfo(buf, 0)
+    dsuPacketNo += 1
+    NumPut("UInt", dsuPacketNo, buf, 32)
+    NumPut("UChar", 128, buf, 40), NumPut("UChar", 128, buf, 41)             ; left stick centred
+    NumPut("UChar", Max(0, Min(255, Round((x + 1) * 127.5))), buf, 42)       ; right stick X (+ = right)
+    NumPut("UChar", Max(0, Min(255, Round((y + 1) * 127.5))), buf, 43)       ; right stick Y (+ = up)
+    NumPut("Int64", A_TickCount * 1000, buf, 68)                             ; motion timestamp (µs)
+    DsuSendTo(buf, dsuClient)
 }
 
 ; ==== MOUSE CAMERA (works like a PC game mouse: same distance = same angle) ====
@@ -493,6 +698,7 @@ UpdateCamera(centerX, centerY, active)
 {
     global camBudgetX, camBudgetY, camLastTick, camGraceX, camGraceY
     global turn360Ms, mousePx360, camStartBoostMs, pmX, pmY, rawDX, rawDY, camStopMs
+    global camAnalogX, camAnalogY, camSentX, camSentY, camSmoothMs
 
     ; Mouse movement since the last tick, straight from the mouse (Raw Input)
     dx := rawDX, dy := rawDY
@@ -505,8 +711,45 @@ UpdateCamera(centerX, centerY, active)
     if (!active)            ; scroll-wheel step or calibration owns the stick: drop mouse movement
     {
         camBudgetX := 0.0, camBudgetY := 0.0
+        camAnalogX := 0.0, camAnalogY := 0.0, camSentX := 0.0, camSentY := 0.0
         return
     }
+
+    if (dsuActive)
+    {
+        ; === Analog camera (DSU) ===
+        ; The budget is the same "ms of full tilt" as the keyboard camera, but instead
+        ; of full tilt on / off, the stick is tilted by budget / camSmoothMs every tick.
+        ; So a slow mouse gives a small tilt (slow, smooth turn), a fast mouse a big one,
+        ; and the total turn still matches the mouse distance.
+        used := camSentX * dt                           ; turning done since the last tick
+        camBudgetX := (camBudgetX > 0) ? Max(camBudgetX - used, 0) : Min(camBudgetX - used, 0)
+        used := camSentY * dt
+        camBudgetY := (camBudgetY > 0) ? Max(camBudgetY - used, 0) : Min(camBudgetY - used, 0)
+
+        msPerCount := turn360Ms / mousePx360
+        addX := dx * msPerCount * pmX, addY := dy * msPerCount * pmY
+        flip := turn360Ms / 100
+        if (addX * camBudgetX < 0 && Abs(addX) > flip)
+            camBudgetX := 0.0
+        if (addY * camBudgetY < 0 && Abs(addY) > flip)
+            camBudgetY := 0.0
+        camBudgetX := Max(-camStopMs, Min(camStopMs, camBudgetX + addX))
+        camBudgetY := Max(-camStopMs, Min(camStopMs, camBudgetY + addY))
+
+        sx := camBudgetX / camSmoothMs, sy := camBudgetY / camSmoothMs
+        len := Sqrt(sx * sx + sy * sy)
+        if (len > 1)
+            sx /= len, sy /= len
+        if (Abs(sx) < 0.004)                            ; below one stick step: keep it queued
+            sx := 0.0
+        if (Abs(sy) < 0.004)
+            sy := 0.0
+        camSentX := sx, camSentY := sy
+        camAnalogX := sx, camAnalogY := -sy             ; budget + = down, stick + = up
+        return
+    }
+    camAnalogX := 0.0, camAnalogY := 0.0, camSentX := 0.0, camSentY := 0.0
 
     ; Turning already done since the last tick. The first camStartBoostMs of each
     ; push is free (the game eases the camera in), and the budget never goes past
@@ -633,11 +876,14 @@ SendKey(key, down)
     SendInput(blind "{" key (down ? " down}" : " up}"))
 }
 
+; Right-stick directions. Keyboard camera: holds U / I / O / P. Analog (DSU)
+; camera: only remembers the direction, DsuSendData turns it into a full tilt.
 Press(dir, key)
 {
     if !keys[dir]
     {
-        SendKey(key, true)
+        if (!dsuActive)                 ; analog mode: the DSU stick carries it, no key
+            SendKey(key, true)
         keys[dir] := true
     }
 }
@@ -646,7 +892,8 @@ Release(dir, key)
 {
     if keys[dir]
     {
-        SendKey(key, false)
+        if (!dsuActive)
+            SendKey(key, false)
         keys[dir] := false
     }
 }
@@ -835,7 +1082,9 @@ ReleaseAll()
     global dpadUpKey, dpadDownKey, dpadLeftKey, dpadRightKey
 
     global aimHeld, arrowHeld, rearmAt, autoAim, leftOwner, held, wheelQueue, wheelTapDir, camBudgetX, camBudgetY, calibStart, dpadWheelNotches, dpadWheelUntil
+    global camAnalogX, camAnalogY, camSentX, camSentY
     camBudgetX := 0.0, camBudgetY := 0.0, calibStart := 0
+    camAnalogX := 0.0, camAnalogY := 0.0, camSentX := 0.0, camSentY := 0.0   ; analog stick back to centre
 
     for dir, key in keys
         Release(dir, getKeyForDirection(dir))
