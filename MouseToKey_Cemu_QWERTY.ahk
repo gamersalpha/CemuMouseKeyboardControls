@@ -13,7 +13,9 @@ SetTitleMatchMode 2  ; window titles match if they contain the text
 ;
 ; CONTROLS (Paired with BotW_QWERTY_MouseKeyboard.xml):
 ; - F1 Key        : Lock / Unlock mouse cursor (Toggle for Cemu menus)
-; - Mouse Move    : Camera (Right Stick: U, I, O, P)
+; - Mouse Move    : Camera (Right Stick: U, I, O, P), distance-based
+; - - / = Keys    : Lower / raise mouse sensitivity (pixels per 360° turn, saved in settings.ini)
+; - F2 Key        : Calibrate: measure how long the game takes for a 360° turn
 ; - X Key         : Switch Melee mode / Bow mode (no on-screen indicator)
 ;   Melee mode:
 ;   - Left Click  : Attack, hold to charge a spin attack (Y button -> L)
@@ -24,6 +26,7 @@ SetTitleMatchMode 2  ; window titles match if they contain the text
 ;   - 1 / 2       : Hold to aim and open the Bow (1) / Arrow (2) list
 ;   In menus (opened with F or Tab, closed with F, Tab or Shift):
 ;   - Left / Right Click : Previous / next tab (L -> J, R -> R)
+;   - Middle Click       : Sort items (Y -> L)
 ; - Middle Click  : Use Sheikah Slate Rune (L button -> J)
 ; - Scroll Wheel  : While holding 1 / 2 / 3, step through the quick-select list.
 ;                   In menus, switch category left (up) / right (down) - the right stick
@@ -48,14 +51,27 @@ InstallKeybdHook false
 InstallMouseHook false
 DllCall("SetThreadDpiAwarenessContext", "Ptr", -3, "Ptr")
 
-; === CAMERA RESPONSIVENESS ===
-global r := 100
-global k := 0.0
-global nnp := 0.85
-global threshold := 0.5
+; === CAMERA ===
+; All saved in settings.ini next to the script.
+; turn360Ms       : how long the game needs for a full 360° turn with the stick fully tilted (F2 measures it)
+; mousePx360      : mouse counts (DPI units) for a full 360° turn (- / = change it in game). 10250 DPI = ~4000 counts per cm
+; camStopMs       : most turning queued: the camera stops this long after your hand stops ([ / ] change it)
+; camMinPulseMs   : shortest stick push (about one game frame at 30 FPS), stops the stick chattering
+; camStartBoostMs : extra tilt at the start of each move, if small moves turn too little (game eases the camera in)
+global settingsFile := A_ScriptDir "\settings.ini"
+global turn360Ms := 2000, mousePx360 := 2400, camStartBoostMs := 0
+try turn360Ms := Integer(IniRead(settingsFile, "Camera", "Turn360Ms", 2000))
+try mousePx360 := Integer(IniRead(settingsFile, "Camera", "MousePx360", 2400))
+try camStartBoostMs := Integer(IniRead(settingsFile, "Camera", "StartBoostMs", 0))
+global camStopMs := 200
+try camStopMs := Integer(IniRead(settingsFile, "Camera", "StopMs", 200))
+global camBudgetX := 0.0, camBudgetY := 0.0, camLastTick := 0, camGraceX := 0, camGraceY := 0
+global calibStart := 0
+global camMinPulseMs := 34
+try camMinPulseMs := Integer(IniRead(settingsFile, "Camera", "MinPulseMs", 34))
+global prevMinusKey := false, prevPlusKey := false, prevF2Key := false, prevLBrKey := false, prevRBrKey := false
 
 ; Global state
-global holdTimer := Map()
 global keys := Map("Up", false, "Down", false, "Left", false, "Right", false)
 global isPaused := false
 global isLocked := false
@@ -112,7 +128,11 @@ global prevXKey := false, prevFKey := false, prevTabMenu := false, prevShiftKey 
 global wheelTapMs := 60         ; how long each wheel notch tilts the right stick
 global wheelGapMs := 50         ; pause between notches
 global wheelQueue := 0          ; pending notches (+ = next item, - = previous)
-global wheelTapDir := "", wheelTapUntil := 0, wheelNextAt := 0, rawWheelOn := false
+global wheelTapDir := "", wheelTapUntil := 0, wheelNextAt := 0, rawMouseOn := false, rawWheelWanted := false
+global wheelDpadMs := 150        ; while playing, how long each wheel notch holds D-pad Up / Down
+global dpadWheelNotches := 0, dpadWheelUntil := 0, dpadWheelDir := ""
+global wheelGuardUntil := 0, prevWheelWanted := false   ; ignore the wheel briefly after leaving a list, so a late notch never whistles
+global rawDX := 0, rawDY := 0, rawHdr := 8 + 2 * A_PtrSize, rawBuf := Buffer(64, 0)
 
 ; === Diagnostics ===
 global logEnabled := false        ; true = write input-log.txt next to the script (for troubleshooting)
@@ -130,7 +150,7 @@ global invertedY := 0
 global pmX := invertedX ? -1 : 1
 global pmY := invertedY ? -1 : 1
 
-OnExit(UnlockOnExit)
+OnExit(UnlockOnExit)          ; on exit or reload: let go of every key Cemu sees as held, restore the cursor
 OnMessage(0x00FF, OnRawInput)
 try FileDelete(debugLogFile)
 DebugLog("script started")  ; WM_INPUT: scroll wheel while 1 / 2 / 3 is held
@@ -144,6 +164,7 @@ SetTimer(MainLoop, 16)
 MainLoop()
 {
     global isPaused, isLocked, cursorHidden, prevF1Key, togglePauseKey
+    global prevMinusKey, prevPlusKey, prevF2Key, calibStart, rawWheelWanted, prevLBrKey, prevRBrKey, dpadWheelNotches, dpadWheelUntil, dpadWheelDir, wheelDpadMs, wheelGuardUntil, prevWheelWanted
     global prevLButton, prevRButton, prevMButton, prevVKey, prevZKey, prevTabKey
     global prev1Key, prev2Key, prev3Key, prev4Key, prevPgUp, prevPgDn
     global mouseLeftKey, mouseRightKey, mouseMiddleKey, shieldKey, crouchKey, scopeKey, sheikahTabletKey
@@ -156,14 +177,13 @@ MainLoop()
     ; the script never locks the cursor or sends keys into them.
     hwnd := 0
     try {
-        hwnd := WinExist("FPS: ahk_exe Cemu.exe")
-        if (!hwnd || !WinActive("ahk_id " hwnd))
-        {
-            ReleaseAll()
-            ReleaseLockAndCursor()
-            return
-        }
-    } catch {
+        hwnd := WinActive("ahk_exe Cemu.exe")
+        if (hwnd && !InStr(WinGetTitle("ahk_id " hwnd), "FPS:"))
+            hwnd := 0
+    }
+    if (!hwnd)
+    {
+        ReleaseAll()                ; sends nothing unless a key is still held
         ReleaseLockAndCursor()
         return
     }
@@ -193,15 +213,25 @@ MainLoop()
     }
 
     ; Get true client area center (works identically in Windowed and Fullscreen)
-    GetClientCenter(hwnd, &centerX, &centerY)
+    GetClientCenter(hwnd, &centerX, &centerY, &halfW, &halfH)
 
-    ; Lock cursor to a 120x120 box around client center so it never hits edges or menus
+    ; Keep the (hidden) pointer inside the game window so clicks can't land on
+    ; another window. It moves freely inside the window: the camera reads the
+    ; mouse itself (Raw Input), so where the pointer is doesn't matter.
     RECT := Buffer(16, 0)
-    NumPut("Int", centerX - 60, RECT, 0)
-    NumPut("Int", centerY - 60, RECT, 4)
-    NumPut("Int", centerX + 60, RECT, 8)
-    NumPut("Int", centerY + 60, RECT, 12)
-    DllCall("ClipCursor", "Ptr", RECT)
+    NumPut("Int", centerX - halfW + 2, RECT, 0)
+    NumPut("Int", centerY - halfH + 2, RECT, 4)
+    NumPut("Int", centerX + halfW - 2, RECT, 8)
+    NumPut("Int", centerY + halfH - 2, RECT, 12)
+    ; (Only re-applied when it changed, e.g. after the window moved.)
+    CUR := Buffer(16, 0)
+    DllCall("GetClipCursor", "Ptr", CUR)
+    loop 4
+        if (NumGet(CUR, (A_Index - 1) * 4, "Int") != NumGet(RECT, (A_Index - 1) * 4, "Int"))
+        {
+            DllCall("ClipCursor", "Ptr", RECT)
+            break
+        }
     isLocked := true
 
     ; Hide cursor via single-cursor SetSystemCursor on OCR_NORMAL only (no broadcast)
@@ -230,14 +260,40 @@ MainLoop()
         ToggleMenu("F")
     if (curTabMenu && !prevTabMenu)
         ToggleMenu("Tab")
-    if (curShiftKey && !prevShiftKey && menuOpenedBy != "")
+    ; Shift closes a menu - but not the Shift the script itself sends to put the bow away
+    scriptShift := held.Has(cancelKey) && held[cancelKey] != "user"
+    if (curShiftKey && !prevShiftKey && menuOpenedBy != "" && !scriptShift)
+    {
+        ReleaseMouseActions()       ; let go of page / sort buttons held in the menu
         menuOpenedBy := ""
+        DebugLog("menu closed (Shift)")
+    }
     prevFKey := curFKey, prevTabMenu := curTabMenu, prevShiftKey := curShiftKey
 
     ; === Quick-select (1 / 2 / 3) helpers ===
     cur1 := IsKeyDown(0x31), cur2 := IsKeyDown(0x32), cur3 := IsKeyDown(0x33)
     wheelWanted := cur1 || cur2 || cur3 || menuOpenedBy != ""
-    SetRawWheel(wheelWanted)                   ; scroll wheel only listened to in quick-select or menus
+    rawWheelWanted := wheelWanted              ; quick-select / menus: wheel steps the list; else it is the D-pad
+    if (prevWheelWanted && !wheelWanted)
+        wheelGuardUntil := A_TickCount + 200
+    prevWheelWanted := wheelWanted
+
+    ; Scroll wheel while playing = D-pad Up / Down (Magnesis push / pull, zoom).
+    ; Each notch holds the button for wheelDpadMs; more notches the same way add on.
+    now := A_TickCount
+    if (wheelWanted)
+        dpadWheelNotches := 0, dpadWheelUntil := 0
+    else if (dpadWheelNotches)
+    {
+        n := dpadWheelNotches, dpadWheelNotches -= n
+        dir := (n > 0) ? "up" : "down"
+        base := (dir = dpadWheelDir && dpadWheelUntil > now) ? dpadWheelUntil : now
+        dpadWheelDir := dir
+        dpadWheelUntil := Min(base + Abs(n) * wheelDpadMs, now + 1000)
+    }
+    wheelDpadUp := dpadWheelDir = "up" && now < dpadWheelUntil
+    wheelDpadDown := dpadWheelDir = "down" && now < dpadWheelUntil
+    SetRawMouse(true)
     if !wheelWanted
         wheelQueue := 0
 
@@ -261,18 +317,29 @@ MainLoop()
     }
     dpadReady := !(autoAim && A_TickCount < autoAimReadyAt)
 
-    ; === Camera Movement (a scroll-wheel step owns the right stick while it runs) ===
-    if (!WheelStep())
-        mouse2joystick(r, 0, centerX, centerY)
+    ; === Camera: - / = sensitivity, F2 calibration ===
+    curMinus := IsKeyDown(0xBD), curPlus := IsKeyDown(0xBB), curF2 := IsKeyDown(0x71)
+    curLBr := IsKeyDown(0xDB), curRBr := IsKeyDown(0xDD)
+    if (curMinus && !prevMinusKey)
+        ChangeSensitivity(false)
+    if (curPlus && !prevPlusKey)
+        ChangeSensitivity(true)
+    if (curF2 && !prevF2Key)
+        ToggleCalibration()
+    if (curLBr && !prevLBrKey)
+        ChangeStopTime(false)
+    if (curRBr && !prevRBrKey)
+        ChangeStopTime(true)
+    prevMinusKey := curMinus, prevPlusKey := curPlus, prevF2Key := curF2, prevLBrKey := curLBr, prevRBrKey := curRBr
 
-    for dir, time in holdTimer
+    ; === Camera Movement (a scroll-wheel step or calibration owns the right stick) ===
+    if (calibStart)                 ; (wheel notches during calibration are dropped)
     {
-        if keys[dir] && (A_TickCount - time > 65)
-        {
-            Release(dir, getKeyForDirection(dir))
-            holdTimer.Delete(dir)
-        }
+        wheelQueue := 0
+        UpdateCamera(centerX, centerY, false)
     }
+    else
+        UpdateCamera(centerX, centerY, !WheelStep())
 
     ; === Mouse Buttons ===
     curLButton := IsKeyDown(0x01)
@@ -289,9 +356,10 @@ MainLoop()
 
     if (menuOpenedBy != "")
     {
-        ; Menu: left click = previous tab (L), right click = next tab (R)
-        Hold(mouseMiddleKey, (curLButton && leftOwner = "menu") || curMButton)
+        ; Menu: left click = previous tab (L), right click = next tab (R), middle click = Sort (Y)
+        Hold(mouseMiddleKey, curLButton && leftOwner = "menu")
         Hold(tabRightKey, curRButton)
+        Hold(mouseLeftKey, curMButton)
     }
     else if (bowMode)
     {
@@ -329,80 +397,22 @@ MainLoop()
     prevMButton := curMButton
 
     ; === Dedicated Single-Function Keyboard Keys ===
+    ; All go through Hold(), which sends only when a key changes and keeps one
+    ; state per game key: 3 and PgUp (both D-pad Up), or 4 and PgDn (both D-pad
+    ; Down), can never release each other's press or send a double press.
 
     ; Q Key -> ZL is read by Cemu directly from the profile (not sent by the script:
     ; holding Ctrl here made Cemu see Ctrl+Q = Quit while Q auto-repeated)
-
-    ; V Key -> Crouch / Sneak (Left Stick Click)
-    curVKey := (DllCall("GetAsyncKeyState", "Int", 0x56, "Short") & 0x8000) != 0
-    if (curVKey && !prevVKey)
-        SendInput("{" crouchKey " down}")
-    else if (!curVKey && prevVKey)
-        SendInput("{" crouchKey " up}")
-    prevVKey := curVKey
-
-    ; Z Key -> Sheikah Scope / Binoculars (Right Stick Click)
-    curZKey := (DllCall("GetAsyncKeyState", "Int", 0x5A, "Short") & 0x8000) != 0
-    if (curZKey && !prevZKey)
-        SendInput("{" scopeKey " down}")
-    else if (!curZKey && prevZKey)
-        SendInput("{" scopeKey " up}")
-    prevZKey := curZKey
-
-    ; Tab Key -> Sheikah Slate Map (-)
-    curTabKey := (DllCall("GetAsyncKeyState", "Int", 0x09, "Short") & 0x8000) != 0
-    if (curTabKey && !prevTabKey)
-        SendInput("{" sheikahTabletKey " down}")
-    else if (!curTabKey && prevTabKey)
-        SendInput("{" sheikahTabletKey " up}")
-    prevTabKey := curTabKey
-
-    ; 1 / 2 / 3 / 4 -> Quick-Select Weapons, Shields/Arrows, Runes, Whistle
-    cur1Key := cur1 && dpadReady
-    if (cur1Key && !prev1Key)
-        SendInput("{" dpadRightKey " down}")
-    else if (!cur1Key && prev1Key)
-        SendInput("{" dpadRightKey " up}")
-    prev1Key := cur1Key
-
-    cur2Key := cur2 && dpadReady
-    if (cur2Key && !prev2Key)
-        SendInput("{" dpadLeftKey " down}")
-    else if (!cur2Key && prev2Key)
-        SendInput("{" dpadLeftKey " up}")
-    prev2Key := cur2Key
-
-    cur3Key := cur3
-    if (cur3Key && !prev3Key)
-        SendInput("{" dpadUpKey " down}")
-    else if (!cur3Key && prev3Key)
-        SendInput("{" dpadUpKey " up}")
-    prev3Key := cur3Key
-
-    cur4Key := (DllCall("GetAsyncKeyState", "Int", 0x34, "Short") & 0x8000) != 0
-    if (cur4Key && !prev4Key)
-        SendInput("{" dpadDownKey " down}")
-    else if (!cur4Key && prev4Key)
-        SendInput("{" dpadDownKey " up}")
-    prev4Key := cur4Key
-
-    ; PgUp / PgDn -> Zoom In / Out
-    curPgUp := (DllCall("GetAsyncKeyState", "Int", 0x21, "Short") & 0x8000) != 0
-    if (curPgUp && !prevPgUp)
-        SendInput("{" dpadUpKey " down}")
-    else if (!curPgUp && prevPgUp)
-        SendInput("{" dpadUpKey " up}")
-    prevPgUp := curPgUp
-
-    curPgDn := (DllCall("GetAsyncKeyState", "Int", 0x22, "Short") & 0x8000) != 0
-    if (curPgDn && !prevPgDn)
-        SendInput("{" dpadDownKey " down}")
-    else if (!curPgDn && prevPgDn)
-        SendInput("{" dpadDownKey " up}")
-    prevPgDn := curPgDn
+    Hold(crouchKey, IsKeyDown(0x56))                            ; V   -> Crouch (Left Stick Click)
+    Hold(scopeKey, IsKeyDown(0x5A))                             ; Z   -> Sheikah Scope (Right Stick Click)
+    Hold(sheikahTabletKey, curTabMenu)                          ; Tab -> Map (-)
+    Hold(dpadRightKey, cur1 && dpadReady)                       ; 1   -> weapons / bows
+    Hold(dpadLeftKey, cur2 && dpadReady)                        ; 2   -> shields / arrows
+    Hold(dpadUpKey, cur3 || IsKeyDown(0x21) || wheelDpadUp)                 ; 3 / PgUp / wheel up -> runes / zoom in / push
+    Hold(dpadDownKey, IsKeyDown(0x34) || IsKeyDown(0x22) || wheelDpadDown)   ; 4 / PgDn / wheel down -> whistle / zoom out / pull
 }
 
-GetClientCenter(hwnd, &centerX, &centerY)
+GetClientCenter(hwnd, &centerX, &centerY, &halfW := 0, &halfH := 0)
 {
     RECT := Buffer(16, 0)
     DllCall("GetClientRect", "Ptr", hwnd, "Ptr", RECT)
@@ -412,6 +422,8 @@ GetClientCenter(hwnd, &centerX, &centerY)
     DllCall("ClientToScreen", "Ptr", hwnd, "Ptr", PT)
     centerX := NumGet(PT, 0, "Int")
     centerY := NumGet(PT, 4, "Int")
+    halfW := NumGet(RECT, 8, "Int") // 2
+    halfH := NumGet(RECT, 12, "Int") // 2
 }
 
 HideArrowOnly()
@@ -464,218 +476,168 @@ ReleaseLockAndCursor()
 
 UnlockOnExit(*)
 {
+    try ReleaseAll()             ; a key left held would keep the camera spinning in Cemu
     ReleaseLockAndCursor()
 }
 
-; ==== MOUSE TO JOYSTICK MATH ====
+; ==== MOUSE CAMERA (works like a PC game mouse: same distance = same angle) ====
+; Cemu's keyboard right stick is either fully tilted or centred, and a fully
+; tilted stick turns the camera at a fixed top speed. So a mouse move becomes
+; how LONG the stick stays tilted:
+;   ms of tilt = mouse counts moved * turn360Ms / mousePx360
+; turn360Ms  = how long the game takes for a full turn (measured with F2)
+; mousePx360 = mouse counts (DPI units) you want for a full turn (- / = change it)
+; Moving back the other way cancels what is still queued.
 
-mouse2joystick(r, dr, OX, OY)
+UpdateCamera(centerX, centerY, active)
 {
-    global k, nnp, pmX, pmY
+    global camBudgetX, camBudgetY, camLastTick, camGraceX, camGraceY
+    global turn360Ms, mousePx360, camStartBoostMs, pmX, pmY, rawDX, rawDY, camStopMs
 
-    POINT := Buffer(8, 0)
-    DllCall("GetCursorPos", "Ptr", POINT)
-    rawX := NumGet(POINT, 0, "Int")
-    rawY := NumGet(POINT, 4, "Int")
+    ; Mouse movement since the last tick, straight from the mouse (Raw Input)
+    dx := rawDX, dy := rawDY
+    rawDX -= dx, rawDY -= dy
 
-    X := rawX - OX
-    Y := rawY - OY
-    RR := sqrt(X**2 + Y**2)
+    now := A_TickCount
+    dt := camLastTick ? Min(now - camLastTick, 50) : 16
+    camLastTick := now
 
-    if (RR < 1)
+    if (!active)            ; scroll-wheel step or calibration owns the stick: drop mouse movement
     {
-        Release("Right", keyRight)
-        Release("Left", keyLeft)
-        Release("Up", keyUp)
-        Release("Down", keyDown)
+        camBudgetX := 0.0, camBudgetY := 0.0
         return
     }
 
-    if (RR > r)
+    ; Turning already done since the last tick. The first camStartBoostMs of each
+    ; push is free (the game eases the camera in), and the budget never goes past
+    ; zero, so it can't bounce back the other way.
+    if (keys["Right"] || keys["Left"])
     {
-        X := round(X * (r - dr) / RR)
-        Y := round(Y * (r - dr) / RR)
-        RR := sqrt(X**2 + Y**2)
-        DllCall("SetCursorPos", "Int", X + OX, "Int", Y + OY)
+        used := Max(0, dt - camGraceX), camGraceX := Max(0, camGraceX - dt)
+        camBudgetX := keys["Right"] ? Max(camBudgetX - used, 0) : Min(camBudgetX + used, 0)
+    }
+    if (keys["Down"] || keys["Up"])
+    {
+        used := Max(0, dt - camGraceY), camGraceY := Max(0, camGraceY - dt)
+        camBudgetY := keys["Down"] ? Max(camBudgetY - used, 0) : Min(camBudgetY + used, 0)
     }
 
-    phi := getAngle(X, Y)
+    ; New mouse movement, in raw mouse counts (your DPI, nothing lost at the window edge).
+    ; A clear move the other way drops what is still queued, so changing direction is instant.
+    ; At most camStopMs of turning is queued, so the camera stops that soon after your hand does.
+    msPerCount := turn360Ms / mousePx360
+    addX := dx * msPerCount * pmX, addY := dy * msPerCount * pmY
+    flip := turn360Ms / 100                             ; ~3.6 degrees: ignores sensor noise
+    if (addX * camBudgetX < 0 && Abs(addX) > flip)
+        camBudgetX := 0.0
+    if (addY * camBudgetY < 0 && Abs(addY) > flip)
+        camBudgetY := 0.0
+    camBudgetX := Max(-camStopMs, Min(camStopMs, camBudgetX + addX))
+    camBudgetY := Max(-camStopMs, Min(camStopMs, camBudgetY + addY))
 
-    if (RR > k * r)
-    {
-        tilt := ((RR - k * r) / (r - k * r))**nnp
-        action(phi, tilt)
-    }
-    else
-    {
-        Release("Right", keyRight)
-        Release("Left", keyLeft)
-        Release("Up", keyUp)
-        Release("Down", keyDown)
-    }
-
-    DllCall("SetCursorPos", "Int", OX, "Int", OY)
+    if CamAxis(camBudgetX, "Right", "Left")
+        camGraceX := camStartBoostMs
+    if CamAxis(camBudgetY, "Down", "Up")
+        camGraceY := camStartBoostMs
 }
 
-action(phi, tilt)
+; [ / ] : the camera stops sooner / later after your hand stops (50 ms per press)
+ChangeStopTime(later)
 {
-    global pmX, pmY
-
-    tilt := tilt > 1 ? 1 : tilt
-    tilt := 1 - tilt <= 0.005 ? 1 : tilt
-
-    pi := 4 * atan(1)
-
-    lb := 3 * pi / 2
-    ub := 7 * pi / 4
-    if (phi >= lb && phi <= ub)
-    {
-        x := pmX * tilt * scale(phi, ub, lb)
-        y := pmY * tilt
-        setKeys(x, y)
-        return
-    }
-
-    lb := 7 * pi / 4
-    ub := 2 * pi
-    if (phi >= lb && phi <= ub)
-    {
-        x := pmX * tilt
-        y := pmY * tilt * scale(phi, lb, ub)
-        setKeys(x, y)
-        return
-    }
-
-    lb := 0
-    ub := pi / 4
-    if (phi >= lb && phi <= ub)
-    {
-        x := pmX * tilt
-        y := -pmY * tilt * scale(phi, ub, lb)
-        setKeys(x, y)
-        return
-    }
-
-    lb := pi / 4
-    ub := pi / 2
-    if (phi >= lb && phi <= ub)
-    {
-        x := pmX * tilt * scale(phi, lb, ub)
-        y := -pmY * tilt
-        setKeys(x, y)
-        return
-    }
-
-    lb := pi / 2
-    ub := 3 * pi / 4
-    if (phi >= lb && phi <= ub)
-    {
-        x := -pmX * tilt * scale(phi, ub, lb)
-        y := -pmY * tilt
-        setKeys(x, y)
-        return
-    }
-
-    lb := 3 * pi / 4
-    ub := pi
-    if (phi >= lb && phi <= ub)
-    {
-        x := -pmX * tilt
-        y := -pmY * tilt * scale(phi, lb, ub)
-        setKeys(x, y)
-        return
-    }
-
-    lb := pi
-    ub := 5 * pi / 4
-    if (phi >= lb && phi <= ub)
-    {
-        x := -pmX * tilt
-        y := pmY * tilt * scale(phi, ub, lb)
-        setKeys(x, y)
-        return
-    }
-
-    lb := 5 * pi / 4
-    ub := 3 * pi / 2
-    if (phi >= lb && phi <= ub)
-    {
-        x := -pmX * tilt * scale(phi, lb, ub)
-        y := pmY * tilt
-        setKeys(x, y)
-        return
-    }
-
-    Release("Right", keyRight)
-    Release("Left", keyLeft)
-    Release("Up", keyUp)
-    Release("Down", keyDown)
+    global camStopMs, settingsFile
+    camStopMs := Max(50, Min(1000, camStopMs + (later ? 50 : -50)))
+    try IniWrite(camStopMs, settingsFile, "Camera", "StopMs")
+    ShowTip("Camera stops " Format("{:.2f}", camStopMs / 1000) " s after your hand stops")
 }
 
-setKeys(x, y)
+; Holds the axis key the budget asks for. Returns true when a push starts from centre.
+; A push only starts once at least camMinPulseMs of turning is queued (about one
+; game frame), and then stays held until that turning is done. So a slow, steady
+; mouse movement gives steady pushes instead of the stick flicking between full
+; tilt and centre every 16 ms.
+CamAxis(budget, plusDir, minusDir)
 {
-    if (x > threshold / 10)
+    global camMinPulseMs
+    plusHeld := keys[plusDir], minusHeld := keys[minusDir]
+    if (plusHeld ? budget >= 8 : budget >= camMinPulseMs)
     {
+        Release(minusDir, getKeyForDirection(minusDir))
+        Press(plusDir, getKeyForDirection(plusDir))
+        return !plusHeld && !minusHeld
+    }
+    if (minusHeld ? budget <= -8 : budget <= -camMinPulseMs)
+    {
+        Release(plusDir, getKeyForDirection(plusDir))
+        Press(minusDir, getKeyForDirection(minusDir))
+        return !plusHeld && !minusHeld
+    }
+    Release(plusDir, getKeyForDirection(plusDir))
+    Release(minusDir, getKeyForDirection(minusDir))
+    return false
+}
+
+; - / = : fewer / more mouse pixels per full turn (about 10% per press)
+ChangeSensitivity(up)
+{
+    global mousePx360, settingsFile
+    mousePx360 := Round(Max(100, Min(200000, up ? mousePx360 / 1.1 : mousePx360 * 1.1)))
+    try IniWrite(mousePx360, settingsFile, "Camera", "MousePx360")
+    ShowTip("Mouse: " mousePx360 " counts for a full 360° turn")
+}
+
+; F2 once: the camera starts turning right on its own. F2 again when the same
+; spot is back in the middle of the screen: that time is the game's 360° turn.
+ToggleCalibration()
+{
+    global calibStart, turn360Ms, settingsFile
+    if (!calibStart)
+    {
+        calibStart := A_TickCount
+        Release("Left", keyLeft), Release("Up", keyUp), Release("Down", keyDown)
         Press("Right", keyRight)
-        holdTimer["Right"] := A_TickCount
-        Release("Left", keyLeft)
+        ShowTip("Calibrating: note what is in the middle of the screen.`nPress F2 when it is back in the middle after one full turn.", 60000)
+        return
     }
-    else if (x < -threshold / 10)
+    t := A_TickCount - calibStart
+    calibStart := 0
+    Release("Right", keyRight)
+    if (t < 500)
     {
-        Press("Left", keyLeft)
-        holdTimer["Left"] := A_TickCount
-        Release("Right", keyRight)
+        ShowTip("Calibration cancelled")
+        return
     }
-    else
-    {
-        Release("Right", keyRight)
-        Release("Left", keyLeft)
-    }
-
-    if (y > threshold / 10)
-    {
-        Press("Up", keyUp)
-        holdTimer["Up"] := A_TickCount
-        Release("Down", keyDown)
-    }
-    else if (y < -threshold / 10)
-    {
-        Press("Down", keyDown)
-        holdTimer["Down"] := A_TickCount
-        Release("Up", keyUp)
-    }
-    else
-    {
-        Release("Up", keyUp)
-        Release("Down", keyDown)
-    }
+    turn360Ms := t
+    try IniWrite(turn360Ms, settingsFile, "Camera", "Turn360Ms")
+    ShowTip("Saved: the game turns 360° in " Format("{:.2f}", t / 1000) " s")
 }
 
-getAngle(x, y)
+ShowTip(text, ms := 2000)
 {
-    pi := 4 * atan(1)
-    if (x = 0)
-        return 3 * pi / 2 - (y > 0) * pi
-    phi := atan(y / x)
-    if (x < 0 && y > 0)
-        return phi + pi
-    if (x < 0 && y <= 0)
-        return phi + pi
-    if (x > 0 && y < 0)
-        return phi + 2 * pi
-    return phi
+    ToolTip(text, 20, 20)
+    SetTimer(HideTip, -ms)
 }
 
-scale(phi, lb, ub)
+HideTip()
 {
-    return (phi - ub) / (lb - ub)
+    ToolTip()
+}
+
+; Every key the script sends to Cemu goes through here: one event per change.
+; Without {Blind}, AutoHotkey would release a Shift you are holding (sprint)
+; before each key and press it again after, i.e. 2 extra Shift events for every
+; camera push. {Blind} leaves your Shift alone. If Ctrl or Alt is held, Blind is
+; NOT used, so AutoHotkey lifts them first and Cemu can never see Ctrl+Q (Quit).
+SendKey(key, down)
+{
+    blind := (IsKeyDown(0x11) || IsKeyDown(0x12)) ? "" : "{Blind}"
+    SendInput(blind "{" key (down ? " down}" : " up}"))
 }
 
 Press(dir, key)
 {
     if !keys[dir]
     {
-        SendInput("{" key " down}")
+        SendKey(key, true)
         keys[dir] := true
     }
 }
@@ -684,7 +646,7 @@ Release(dir, key)
 {
     if keys[dir]
     {
-        SendInput("{" key " up}")
+        SendKey(key, false)
         keys[dir] := false
     }
 }
@@ -696,20 +658,32 @@ IsKeyDown(vk)
     return (DllCall("GetAsyncKeyState", "Int", vk, "Short") & 0x8000) != 0
 }
 
-; Hold a game key down while state is true, release it when false (sends only on change)
+; Hold a game key down while state is true, release it when false (sends only on change).
+; If you are already holding that key yourself (Q for ZL, Shift for B, ...), Cemu
+; already sees it: the script sends nothing and later doesn't release it either,
+; so it can never let go of a key under your finger or press it twice.
 Hold(key, state)
 {
     global held
     if (state && !held.Has(key))
     {
-        SendInput("{" key " down}")
+        if GetKeyState(key)
+        {
+            held[key] := "user"
+            DebugLog("user " key)
+            return
+        }
+        SendKey(key, true)
         DebugLog("down " key)
         held[key] := true
     }
     else if (!state && held.Has(key))
     {
-        SendInput("{" key " up}")
-        DebugLog("up   " key)
+        if (held[key] != "user")
+        {
+            SendKey(key, false)
+            DebugLog("up   " key)
+        }
         held.Delete(key)
     }
 }
@@ -775,12 +749,16 @@ ToggleMenu(by)
     DebugLog("menu " (menuOpenedBy = "" ? "closed" : "open (" by ")"))
 }
 
-; ==== SCROLL WHEEL (Raw Input: not a hook, only registered in quick-select or menus) ====
+; ==== RAW MOUSE INPUT (not a hook) ====
+; Registered only while the game window is in front and the mouse is captured.
+; Mouse movement is read straight from the mouse (counts at your DPI, no Windows
+; pointer speed / acceleration, never cut off at a screen edge). The scroll
+; wheel only counts in quick-select or menus.
 
-SetRawWheel(on)
+SetRawMouse(on)
 {
-    global rawWheelOn
-    if (on = rawWheelOn)
+    global rawMouseOn, rawDX, rawDY
+    if (on = rawMouseOn)
         return
     rid := Buffer(8 + A_PtrSize, 0)
     NumPut("UShort", 1, rid, 0)                         ; generic desktop
@@ -788,34 +766,41 @@ SetRawWheel(on)
     NumPut("UInt", on ? 0x100 : 0x1, rid, 4)            ; RIDEV_INPUTSINK / RIDEV_REMOVE
     NumPut("Ptr", on ? A_ScriptHwnd : 0, rid, 8)
     if DllCall("RegisterRawInputDevices", "Ptr", rid, "UInt", 1, "UInt", 8 + A_PtrSize)
-        rawWheelOn := on
+        rawMouseOn := on
+    rawDX := 0, rawDY := 0
 }
 
 OnRawInput(wParam, lParam, *)
 {
-    global wheelQueue
-    hdr := 8 + 2 * A_PtrSize                            ; RAWINPUTHEADER size
-    size := 0
-    DllCall("GetRawInputData", "Ptr", lParam, "UInt", 0x10000003, "Ptr", 0, "UInt*", &size, "UInt", hdr)
-    if (size = 0)
+    global wheelQueue, rawWheelWanted, rawDX, rawDY, rawBuf, rawHdr, dpadWheelNotches, wheelGuardUntil
+    size := rawBuf.Size
+    if (DllCall("GetRawInputData", "Ptr", lParam, "UInt", 0x10000003, "Ptr", rawBuf, "UInt*", &size, "UInt", rawHdr) <= 0)
         return
-    buf := Buffer(size, 0)
-    if (DllCall("GetRawInputData", "Ptr", lParam, "UInt", 0x10000003, "Ptr", buf, "UInt*", &size, "UInt", hdr) <= 0)
+    if (NumGet(rawBuf, 0, "UInt") != 0)                 ; RIM_TYPEMOUSE
         return
-    if (NumGet(buf, 0, "UInt") != 0)                    ; RIM_TYPEMOUSE
-        return
-    if !(NumGet(buf, hdr + 4, "UShort") & 0x0400)       ; RI_MOUSE_WHEEL
-        return
-    delta := NumGet(buf, hdr + 6, "Short")
-    notches := Max(1, Abs(delta) // 120)
-    wheelQueue += (delta > 0) ? -notches : notches      ; wheel up = previous, down = next
-    wheelQueue := Max(-5, Min(5, wheelQueue))
+    if !(NumGet(rawBuf, rawHdr, "UShort") & 1)          ; relative movement (not a tablet / remote desktop)
+    {
+        rawDX += NumGet(rawBuf, rawHdr + 12, "Int")
+        rawDY += NumGet(rawBuf, rawHdr + 16, "Int")
+    }
+    if (NumGet(rawBuf, rawHdr + 4, "UShort") & 0x0400)  ; RI_MOUSE_WHEEL
+    {
+        delta := NumGet(rawBuf, rawHdr + 6, "Short")
+        notches := Max(1, Abs(delta) // 120)
+        if (rawWheelWanted)                             ; quick-select / menus: step through the list
+        {
+            wheelQueue += (delta > 0) ? -notches : notches  ; wheel up = previous, down = next
+            wheelQueue := Max(-5, Min(5, wheelQueue))
+        }
+        else if (A_TickCount >= wheelGuardUntil)        ; playing: D-pad Up (wheel up) / Down (wheel down)
+            dpadWheelNotches := Max(-10, Min(10, dpadWheelNotches + ((delta > 0) ? notches : -notches)))
+    }
 }
 
 ; Turns queued wheel notches into short right-stick taps. Returns true while it owns the stick.
 WheelStep()
 {
-    global wheelQueue, wheelTapDir, wheelTapUntil, wheelNextAt, wheelTapMs, wheelGapMs, holdTimer
+    global wheelQueue, wheelTapDir, wheelTapUntil, wheelNextAt, wheelTapMs, wheelGapMs
     now := A_TickCount
     if (wheelTapDir != "")
     {
@@ -835,8 +820,6 @@ WheelStep()
     for d in ["Right", "Left", "Up", "Down"]
     {
         Release(d, getKeyForDirection(d))
-        if holdTimer.Has(d)
-            holdTimer.Delete(d)
     }
     Press(dir, getKeyForDirection(dir))
     wheelTapDir := dir
@@ -851,7 +834,8 @@ ReleaseAll()
     global mouseLeftKey, mouseRightKey, mouseMiddleKey, shieldKey, crouchKey, scopeKey, sheikahTabletKey
     global dpadUpKey, dpadDownKey, dpadLeftKey, dpadRightKey
 
-    global aimHeld, arrowHeld, rearmAt, autoAim, leftOwner, held, wheelQueue, wheelTapDir
+    global aimHeld, arrowHeld, rearmAt, autoAim, leftOwner, held, wheelQueue, wheelTapDir, camBudgetX, camBudgetY, calibStart, dpadWheelNotches, dpadWheelUntil
+    camBudgetX := 0.0, camBudgetY := 0.0, calibStart := 0
 
     for dir, key in keys
         Release(dir, getKeyForDirection(dir))
@@ -864,44 +848,8 @@ ReleaseAll()
     prevLButton := false, prevRButton := false, prevMButton := false
 
     ; Scroll wheel
-    SetRawWheel(false)
-    wheelQueue := 0, wheelTapDir := ""
-    if (prevVKey) {
-        SendInput("{" crouchKey " up}")
-        prevVKey := false
-    }
-    if (prevZKey) {
-        SendInput("{" scopeKey " up}")
-        prevZKey := false
-    }
-    if (prevTabKey) {
-        SendInput("{" sheikahTabletKey " up}")
-        prevTabKey := false
-    }
-    if (prev1Key) {
-        SendInput("{" dpadRightKey " up}")
-        prev1Key := false
-    }
-    if (prev2Key) {
-        SendInput("{" dpadLeftKey " up}")
-        prev2Key := false
-    }
-    if (prev3Key) {
-        SendInput("{" dpadUpKey " up}")
-        prev3Key := false
-    }
-    if (prev4Key) {
-        SendInput("{" dpadDownKey " up}")
-        prev4Key := false
-    }
-    if (prevPgUp) {
-        SendInput("{" dpadUpKey " up}")
-        prevPgUp := false
-    }
-    if (prevPgDn) {
-        SendInput("{" dpadDownKey " up}")
-        prevPgDn := false
-    }
+    SetRawMouse(false)
+    wheelQueue := 0, wheelTapDir := "", dpadWheelNotches := 0, dpadWheelUntil := 0
 }
 
 getKeyForDirection(dir)

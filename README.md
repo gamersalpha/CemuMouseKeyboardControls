@@ -23,7 +23,7 @@ Your left hand stays on **`W` `A` `S` `D`**; everything important is within reac
 | Key | What it does | Tip |
 | :--- | :--- | :--- |
 | **`W` `A` `S` `D`** | Walk / run | |
-| **Move the mouse** | Turn the camera | Too slow? See [Setup step 4](#4-make-the-camera-faster-in-game) |
+| **Move the mouse** | Turn the camera | Same distance = same angle. Set up once with `F2`, then `-` / `=` ([Setup step 4](#4-tune-the-camera)) |
 | **`Space`** | Jump | Press again in the air to **open the paraglider** |
 | **`Left Shift`** (hold) | Sprint | Uses stamina (the green wheel) |
 | **`V`** | Crouch / sneak | Press again to stand up |
@@ -43,6 +43,7 @@ Your left hand stays on **`W` `A` `S` `D`**; everything important is within reac
 | **Right click** (hold) + **`Space`** + direction | **Dodge**: backflip (`S`) or side hop (`A` / `D`) | Perfect dodge = flurry rush |
 | **`R`** (hold, then let go) | Throw your weapon | |
 | **Middle click** | Use your current rune (bombs, magnesis...) | Change rune with `3` |
+| **Scroll up** / **Scroll down** | While holding something with Magnesis: **push** it away / **pull** it closer | Each notch moves it a bit; keep scrolling to keep it moving. Outside a rune, scroll down whistles and scroll up taps the rune menu |
 
 ### Shooting a bow: Bow mode (press `X`)
 
@@ -80,15 +81,61 @@ Hold the number key, pick with the **scroll wheel** (or by moving the mouse), th
 | **Scroll wheel** | Previous / next **category** (weapons, bows, shields, armor, materials, food, key items) |
 | **`W` `A` `S` `D`** | Move between item slots |
 | **`E`** | Select / use / equip (for example: pick a food, then **Eat**) |
+| **Middle click** | **Sort** the items in the current category |
+| **`Space`** | **Drop** the selected item |
 | **`Left Shift`** | Back / close the menu |
 | **Move the mouse** | Turn Link around in the inventory |
 
-### Script keys
+### Script keys (new keys the script adds)
 
 | Key | What it does |
 | :--- | :--- |
-| **`X`** | Switch **Sword mode** / **Bow mode** |
+| **`X`** | Switch **Sword mode** / **Bow mode**. This changes what the mouse buttons do (see the table below). |
 | **`F1`** | Free the mouse for Cemu's menu bar / go back to playing |
+| **`F2`** | **Calibrate the camera** once (see [Setup step 4](#4-tune-the-camera)) |
+| **`-`** / **`=`** | Lower / raise **mouse sensitivity** (shown top-left, remembered) |
+| **`[`** / **`]`** | Camera stops **sooner** / **later** after your hand stops (shown top-left, remembered) |
+| **Scroll wheel** | While playing: **D-pad Up / Down** (Magnesis push / pull, zoom). While holding `1` / `2` / `3`: previous / next item. In menus: previous / next category |
+
+### Every Wii U GamePad button, and what to press
+
+The game's on-screen prompts show Wii U GamePad buttons, and the same button does different things depending on where you are. Find the button the game shows, then the situation you are in:
+
+| GamePad button | Situation | What the game does | You press |
+| :--- | :--- | :--- | :--- |
+| **Y** | Playing | **Attack** with your weapon (hold, then let go = spin attack) | **Left click** (Sword mode, or Bow mode when not aiming) |
+| **Y** | Inventory | **Sort** the items in the current category | **Middle click** |
+| **A** | Playing | Talk, pick up, open, climb onto, interact | **`E`** |
+| **A** | Shield raised (ZL), just before a hit | **Parry** | **Right click** (hold, Sword mode) + **`E`** |
+| **A** | Riding a horse | Spur (speed up) | **`E`** |
+| **A** | Menus | Select / equip / confirm | **`E`** |
+| **B** | Playing | **Sprint** (hold), cancel | **`Left Shift`** |
+| **B** | Aiming the bow | Put the bow away without shooting | Let go of **right click** (Bow mode) |
+| **B** | Menus | Back / close | **`Left Shift`** |
+| **X** | Playing | **Jump** | **`Space`** |
+| **X** | In the air | Open / close the **paraglider** | **`Space`** |
+| **X** | Locked on (ZL) + direction | **Dodge**: backflip (back) or side hop (left / right) | **Right click** (hold, Sword mode) + **`Space`** + `S` / `A` / `D` |
+| **X** | Inventory | **Drop** the selected item | **`Space`** |
+| **L** | Playing | Use the current **rune** | **Middle click** |
+| **L** | Menus | Previous **page** (Adventure Log / Inventory / System) | **Left click** |
+| **R** | Playing | **Throw** your weapon (hold, then let go) | **`R`** |
+| **R** | Menus | Next **page** | **Right click** |
+| **ZL** | Playing | **Lock on** and **raise shield** / center the camera | **Right click** hold (Sword mode) or **`Q`** |
+| **ZR** | Playing | **Draw the bow and aim** | **Right click** hold (Bow mode) |
+| **ZR** (let go) | Aiming | **Shoot** | Let go of **left click** while aiming (hold left to keep the arrow drawn) |
+| **+** | Anywhere | Open / close the **inventory** | **`F`** |
+| **−** | Anywhere | Open / close the **map** | **`Tab`** |
+| **Left stick** | Playing / menus | Move Link / move between slots | **`W` `A` `S` `D`** |
+| **Left stick click** | Playing | **Crouch** / sneak | **`V`** |
+| **Right stick** | Playing | Turn the **camera** | **Move the mouse** |
+| **Right stick** | Inventory | Turn Link around / switch category | **Move the mouse** / **scroll wheel** |
+| **Right stick click** | Playing | **Sheikah Scope** (binoculars) | **`Z`** |
+| **D-pad Right** | Playing | **Weapon** quick-select (bow while aiming) | Hold **`1`** + scroll |
+| **D-pad Left** | Playing | **Shield** quick-select (arrow type while aiming) | Hold **`2`** + scroll |
+| **D-pad Up** | Playing | **Rune** quick-select | Hold **`3`** + scroll |
+| **D-pad Up** / **Down** | Magnesis (holding something) | **Push** away / **pull** closer | **Scroll up** / **scroll down** (or `3` / `4`) |
+| **D-pad Up** / **Down** | Map, Scope | Zoom in / out | **`PgUp`** / **`PgDn`** (in the Scope, scroll up / down works too) |
+| **D-pad Down** | Playing | **Whistle** (call your horse) | **`4`** |
 
 ---
 
@@ -124,14 +171,23 @@ Download and install **AutoHotkey v2** from [autohotkey.com](https://www.autohot
 ### 3. Start the game and the script
 1. Start **Breath of the Wild** in Cemu.
 2. Double-click **`MouseToKey_Cemu_QWERTY.ahk`**. A green **H** icon appears in the Windows tray (bottom right, near the clock).
-3. Click into the game window. The mouse pointer disappears and the mouse now turns the camera.
+3. Click into the game window. The mouse pointer disappears (it stays inside the game window, but is never pulled back to the middle) and the mouse now turns the camera.
 
 You can start the script before or after Cemu. It only does something while the game window is in front, and leaves Cemu's settings windows alone.
 
-### 4. Make the camera faster (in game)
-Camera speed is set inside the game, not in the script:
-1. Press **`F`**, then right click until you reach **System**.
-2. Open **Options** and set **Camera Sensitivity** to **Fast** or **Very Fast**.
+### 4. Tune the camera
+The mouse works like in a PC shooter: **the same mouse distance always turns the same angle**, no matter how fast you move it. Set it up once:
+
+1. **Game speed:** press **`F`**, right click until you reach **System**, open **Options** and set **Camera Sensitivity** to **Very Fast**. Close the menu.
+2. **Calibrate (`F2`):** stand somewhere open and note what is in the middle of the screen (a tree, a tower). Press **`F2`**: the camera starts turning right by itself. Press **`F2`** again the moment that same spot is back in the middle after **one full turn**. The script now knows how fast the game turns (saved in `settings.ini`). Do it again if you change the in-game Camera Sensitivity.
+3. **Your sensitivity (`-` / `=`):** move the mouse and press **`=`** if it turns too little, **`-`** if it turns too much. Each press is about 10%. The top-left shows how many mouse counts (DPI units) make a full 360° turn. Default 2400; at 10250 DPI that is about 6 mm of mouse movement, so high-DPI mice will want a bigger number (for example 8000 = about 2 cm).
+4. **Stop time (`[` / `]`):** if the camera keeps turning after your hand stops, press **`[`** (it stops sooner). If a swipe doesn't turn far enough, press **`]`**. Each press is 0.05 s; the top-left shows the value.
+
+**How it works:** the script reads your mouse directly (Windows Raw Input), so every count of your DPI is used, and Windows pointer speed and the window edge make no difference. Cemu's keyboard right stick is either pushed all the way or not at all, and a fully pushed stick turns at the game's top speed. So each mouse movement becomes how long the stick is held, exactly like pushing a GamePad stick and holding it: one movement turns the camera smoothly, no need to repeat it. A clear move the other way drops what is left, so changing direction is instant. Each push lasts at least one game frame and is held until its turn is done, so slow, steady mouse movements turn the camera in steady pushes instead of the stick flicking on and off. (Tinkerers: `MinPulseMs` in `settings.ini`, default 34.)
+
+**What it can't do:** the camera can never turn faster than the game's top speed, so a fast swipe queues up turning the camera still has to do. The **stop time** (step 4) limits that queue: the camera stops at most that long after your hand stops (default 0.2 s). Shorter = stops right away but big swipes turn less; longer = big swipes turn further but the camera keeps going a bit. Cemu's right-stick **Range** slider can't raise the top speed: Cemu caps a keyboard stick at 100% and ignores Range for keys. The same cap sets how fast you move an object with **Magnesis** (the "Move (R)" prompt): the script already pushes the stick fully, so that speed is the game's own.
+
+**Small moves turn too little?** The game eases the camera in at the start of each move. Open `settings.ini` and add `StartBoostMs=30` under `[Camera]` (try 20 to 60), then restart the script.
 
 ### Closing the script
 Right-click the green **H** in the tray and choose **Exit**. Don't end it from Task Manager: that can leave your mouse pointer invisible (see Troubleshooting).
@@ -160,16 +216,18 @@ Right-click the green **H** in the tray and choose **Exit**. Don't end it from T
 * **`MouseToKey_Cemu_QWERTY.ahk`**: the AutoHotkey v2 script (mouse camera, Sword / Bow modes, menu controls, scroll-wheel quick-select, `F1` mouse toggle, pointer hiding).
 * **`BotW_QWERTY_MouseKeyboard.xml`**: the Cemu controller profile the script is made for.
 * **`README.md`**: this guide.
+* **`settings.ini`** (created when you press `F2`, `-`, `=`, `[` or `]`): your saved camera calibration, sensitivity and stop time.
 
 <details>
 <summary><b>For tinkerers: how the script works</b></summary>
 
 * Cemu sees a Wii U GamePad driven by keys. The profile maps those keys; the script turns the mouse into right-stick key presses and handles the mouse buttons.
 * Behind the scenes the mouse buttons send **`K`** (ZR, bow), **`J`** (L, rune / previous page), **`Q`** (ZL, lock-on), **`L`** (Y, attack) and **`R`** (next page). You never press these yourself. None of them are keys the script also reads, so they can't trigger each other.
-* **Hook-free:** keys and buttons are read by polling about 60 times a second, and the scroll wheel through Windows Raw Input only while you hold `1`/`2`/`3` or a menu is open. No global keyboard or mouse hooks, which crashed Cemu in older scripts.
+* **Hook-free:** keys and buttons are read by polling about 60 times a second, and mouse movement and the scroll wheel through Windows Raw Input while the game is in front (the wheel only counts while you hold `1`/`2`/`3` or a menu is open). No global keyboard or mouse hooks, which crashed Cemu in older scripts.
 * The script never holds `Ctrl` or `Alt`. Holding `Ctrl` while `Q` repeated used to send Cemu **Ctrl+Q (Quit)**.
+* **Gentle on Cemu:** every key goes through one place that sends only when a key actually changes (one event, never repeats), one state per game key (so `3` and `PgUp`, or `4` and `PgDn`, can't fight over D-pad Up / Down), your held `Shift` is never lifted and re-pressed around other keys, a key you are already holding yourself (like `Q` while right clicking) is never pressed twice or let go by the script, the script's own Shift (putting the bow away) never counts as closing a menu, the pointer is never moved, and every held key is let go when you leave the game window or close the script.
 * Only the standard arrow pointer is hidden, and it is restored from your cursor file when you leave the game or close the script.
-* Settings at the top of the script: `r`, `k`, `nnp`, `threshold` (camera feel), `wheelTapMs` / `wheelGapMs` (scroll step timing), `logEnabled` (writes `input-log.txt` for troubleshooting).
+* Camera settings in `settings.ini`: `Turn360Ms` (set by `F2`), `MousePx360` (set by `-` / `=`), `StopMs` (set by `[` / `]`) and `StartBoostMs`. Settings at the top of the script: `wheelTapMs` / `wheelGapMs` (scroll step timing in lists), `wheelDpadMs` (how long each notch holds D-pad Up / Down while playing, default 0.15 s), `logEnabled` (writes `input-log.txt` for troubleshooting).
 
 </details>
 
