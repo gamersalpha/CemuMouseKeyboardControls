@@ -56,7 +56,7 @@ DllCall("SetThreadDpiAwarenessContext", "Ptr", -3, "Ptr")
 ; turn360Ms       : how long the game needs for a full 360° turn with the stick fully tilted (F2 measures it)
 ; mousePx360      : mouse counts (DPI units) for a full 360° turn (- / = change it in game). 10250 DPI = ~4000 counts per cm
 ; camStopMs       : most turning queued: the camera stops this long after your hand stops ([ / ] change it)
-; camMinPulseMs   : shortest stick push (about one game frame at 30 FPS), stops the stick chattering
+; camMinPulseMs   : shortest stick push (about one game frame at 60 FPS with FPS++; use 34 at 30 FPS), stops the stick chattering
 ; camStartBoostMs : extra tilt at the start of each move, if small moves turn too little (game eases the camera in)
 global settingsFile := A_ScriptDir "\settings.ini"
 global turn360Ms := 2000, mousePx360 := 2400, camStartBoostMs := 0
@@ -67,8 +67,8 @@ global camStopMs := 200
 try camStopMs := Integer(IniRead(settingsFile, "Camera", "StopMs", 200))
 global camBudgetX := 0.0, camBudgetY := 0.0, camLastTick := 0, camGraceX := 0, camGraceY := 0
 global calibStart := 0
-global camMinPulseMs := 34
-try camMinPulseMs := Integer(IniRead(settingsFile, "Camera", "MinPulseMs", 34))
+global camMinPulseMs := 20
+try camMinPulseMs := Integer(IniRead(settingsFile, "Camera", "MinPulseMs", 20))
 global prevMinusKey := false, prevPlusKey := false, prevF2Key := false, prevLBrKey := false, prevRBrKey := false
 
 ; Global state
