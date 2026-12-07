@@ -303,6 +303,8 @@ GameTick()
 
     ; === Quick-select (1 / 2 / 3) helpers ===
     cur1 := IsKeyDown(0x31), cur2 := IsKeyDown(0x32), cur3 := IsKeyDown(0x33)
+    ; Inventory (F): the wheel nudges the right stick left / right = category.
+    ; Map (Tab): it nudges the right stick up / down = zoom (see WheelStep).
     wheelWanted := cur1 || cur2 || cur3 || menuOpenedBy != ""
     rawWheelWanted := wheelWanted              ; quick-select / menus: wheel steps the list; else it is the D-pad
     if (prevWheelWanted && !wheelWanted)
@@ -1122,7 +1124,11 @@ WheelStep()
         return false
     if (now < wheelNextAt)
         return true
-    dir := (wheelQueue > 0) ? "Right" : "Left"
+    ; Map: up / down = zoom in / out. Everywhere else: left / right = previous / next.
+    if (menuOpenedBy = "Tab")
+        dir := (wheelQueue > 0) ? "Down" : "Up"
+    else
+        dir := (wheelQueue > 0) ? "Right" : "Left"
     wheelQueue += (wheelQueue > 0) ? -1 : 1
     for d in ["Right", "Left", "Up", "Down"]
     {

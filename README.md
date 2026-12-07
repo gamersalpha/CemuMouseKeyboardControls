@@ -78,7 +78,7 @@ Hold the number key, pick with the **scroll wheel** (or by moving the mouse), th
 | **`F`** | Open / close the **inventory** (gear, food, materials, system) |
 | **`Tab`** | Open / close the **map** (Sheikah Slate) |
 | **Left click** / **Right click** | Previous / next **page** (Adventure Log, Inventory, System) |
-| **Scroll wheel** | Previous / next **category** (weapons, bows, shields, armor, materials, food, key items) |
+| **Scroll wheel** | Inventory: previous / next **category** (weapons, bows, shields, armor, materials, food, key items). Map: **zoom** in / out |
 | **Mouse 4** / **Mouse 5** (thumb buttons) | Previous / next **category**, also in **shops** (where the scroll wheel moves between slots) |
 | **`W` `A` `S` `D`** | Move between item slots |
 | **`E`** | Select / use / equip (for example: pick a food, then **Eat**) |
@@ -97,7 +97,7 @@ Hold the number key, pick with the **scroll wheel** (or by moving the mouse), th
 | **`-`** / **`=`** | Lower / raise **mouse sensitivity** (shown top-left, remembered) |
 | **`[`** / **`]`** | Camera stops **sooner** / **later** after your hand stops (shown top-left, remembered) |
 | **Mouse 4** / **Mouse 5** (thumb buttons) | Previous / next **category**, anywhere: **shops**, inventory, map. In normal play it just nudges the camera a little |
-| **Scroll wheel** | While playing: **D-pad Up / Down** (Magnesis push / pull, zoom). While holding `1` / `2` / `3`: previous / next item. In menus: previous / next category |
+| **Scroll wheel** | While playing: **D-pad Up / Down** (Magnesis push / pull, Scope zoom). In the map: **zoom** (right stick up / down). While holding `1` / `2` / `3`: previous / next item. In the inventory: previous / next category |
 
 ### Every Wii U GamePad button, and what to press
 
@@ -136,7 +136,8 @@ The game's on-screen prompts show Wii U GamePad buttons, and the same button doe
 | **D-pad Left** | Playing | **Shield** quick-select (arrow type while aiming) | Hold **`2`** + scroll |
 | **D-pad Up** | Playing | **Rune** quick-select | Hold **`3`** + scroll |
 | **D-pad Up** / **Down** | Magnesis (holding something) | **Push** away / **pull** closer | **Scroll up** / **scroll down** (or `3` / `4`) |
-| **D-pad Up** / **Down** | Map, Scope | Zoom in / out | **`PgUp`** / **`PgDn`** (in the Scope, scroll up / down works too) |
+| **Right stick** up / down | Map | Zoom in / out | **Scroll up / down**, or move the mouse up / down |
+| **D-pad Up** / **Down** | Scope | Zoom in / out | **`PgUp`** / **`PgDn`** or **scroll up / down** |
 | **D-pad Down** | Playing | **Whistle** (call your horse) | **`4`** |
 
 ---
