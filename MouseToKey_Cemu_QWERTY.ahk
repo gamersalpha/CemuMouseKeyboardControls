@@ -70,7 +70,14 @@ global calibStart := 0
 global camMinPulseMs := 20
 try camMinPulseMs := Integer(IniRead(settingsFile, "Camera", "MinPulseMs", 20))
 global prevMinusKey := false, prevPlusKey := false, prevF2Key := false, prevLBrKey := false, prevRBrKey := false
-global prevX1Button := false, prevX2Button := false
+global prevX1Button := false, prevX2Button := false, prevMMap := false
+global gameHwnd := 0, labelGui := 0, labelText := 0, labelShown := ""
+; MENU / MAP label (shows when the script thinks a menu is open). Off by default;
+; turn on with ModeLabel=1 under [Display] in settings.ini.
+global showModeLabel := false
+try showModeLabel := IniRead(settingsFile, "Display", "ModeLabel", 0) = "1"
+; Pointers hidden in game: [system cursor id, name in HKCU\Control Panel\Cursors, Windows default file]
+global hiddenCursors := [[32512, "Arrow", "aero_arrow.cur"], [32650, "AppStarting", "aero_working.ani"], [32514, "Wait", "aero_busy.ani"]]
 ; Analog camera through Cemu's DSU controller (see "ANALOG RIGHT STICK" below)
 ; camSmoothMs : how smoothly a mouse movement is spread out (higher = smoother, a little more delay)
 ; stickMin    : smallest stick tilt the game reacts to; raise it (0.15, 0.2) if the tiniest moves do nothing
@@ -189,11 +196,13 @@ MainLoop()
         camSentX := 0.0, camSentY := 0.0
     }
     GameTick()
+    UpdateModeLabel()
     DsuSendData()
 }
 
 GameTick()
 {
+    global gameHwnd
     global isPaused, isLocked, cursorHidden, prevF1Key, togglePauseKey
     global prevMinusKey, prevPlusKey, prevF2Key, calibStart, rawWheelWanted, prevLBrKey, prevRBrKey, dpadWheelNotches, dpadWheelUntil, dpadWheelDir, wheelDpadMs, wheelGuardUntil, prevWheelWanted
     global prevLButton, prevRButton, prevMButton, prevVKey, prevZKey, prevTabKey
@@ -201,7 +210,7 @@ GameTick()
     global mouseLeftKey, mouseRightKey, mouseMiddleKey, shieldKey, crouchKey, scopeKey, sheikahTabletKey
     global dpadUpKey, dpadDownKey, dpadLeftKey, dpadRightKey, tabRightKey
     global bowMode, menuOpenedBy, aimHeld, arrowHeld, rearmAt, autoAim, autoAimReadyAt, leftOwner
-    global prevXKey, prevFKey, prevTabMenu, prevShiftKey, wheelQueue, prevX1Button, prevX2Button
+    global prevXKey, prevFKey, prevTabMenu, prevShiftKey, wheelQueue, prevX1Button, prevX2Button, prevMMap
 
     ; Only act on Cemu's game window (its title shows "FPS:" while a game runs).
     ; Cemu's dialogs (Input settings, Graphic packs, game list) are ignored so
@@ -212,12 +221,14 @@ GameTick()
         if (hwnd && !InStr(WinGetTitle("ahk_id " hwnd), "FPS:"))
             hwnd := 0
     }
+    gameHwnd := 0
     if (!hwnd)
     {
         ReleaseAll()                ; sends nothing unless a key is still held
         ReleaseLockAndCursor()
         return
     }
+    gameHwnd := hwnd                ; for the MENU / MAP label
 
     ; === Toggle Lock / Unlock with F1 ===
     curF1Key := (DllCall("GetAsyncKeyState", "Int", 0x70, "Short") & 0x8000) != 0
@@ -286,9 +297,13 @@ GameTick()
     ; Menu mode: F (+) or Tab (-) opens a menu; the same key again, or Shift (B), closes it
     curFKey := IsKeyDown(0x46)
     curTabMenu := IsKeyDown(0x09)
+    curMMap := IsKeyDown(0x4D)          ; M is the - button too (read by Cemu directly)
+    scriptM := held.Has(sheikahTabletKey) && held[sheikahTabletKey] != "user"   ; the M the script sends for Tab
     curShiftKey := IsKeyDown(0xA0)
     if (curFKey && !prevFKey)
         ToggleMenu("F")
+    if (curMMap && !prevMMap && !scriptM)
+        ToggleMenu("Tab")
     if (curTabMenu && !prevTabMenu)
         ToggleMenu("Tab")
     ; Shift closes a menu - but not the Shift the script itself sends to put the bow away
@@ -299,7 +314,7 @@ GameTick()
         menuOpenedBy := ""
         DebugLog("menu closed (Shift)")
     }
-    prevFKey := curFKey, prevTabMenu := curTabMenu, prevShiftKey := curShiftKey
+    prevFKey := curFKey, prevTabMenu := curTabMenu, prevShiftKey := curShiftKey, prevMMap := curMMap
 
     ; === Quick-select (1 / 2 / 3) helpers ===
     cur1 := IsKeyDown(0x31), cur2 := IsKeyDown(0x32), cur3 := IsKeyDown(0x33)
@@ -455,6 +470,42 @@ GameTick()
     Hold(dpadDownKey, IsKeyDown(0x34) || IsKeyDown(0x22) || wheelDpadDown)   ; 4 / PgDn / wheel down -> whistle / zoom out / pull
 }
 
+
+; ==== MENU / MAP LABEL ====
+; The script can't see the screen: it guesses that a menu is open from the keys
+; that open and close menus. This small label in the top-left corner of the game
+; shows that guess, so you can tell when it is wrong (Left Shift clears it,
+; F / Tab set it). Click-through, never takes focus, redrawn only on change.
+UpdateModeLabel()
+{
+    global labelGui, labelText, labelShown, gameHwnd, menuOpenedBy, isPaused
+    global showModeLabel
+    want := (showModeLabel && gameHwnd && !isPaused && menuOpenedBy != "") ? (menuOpenedBy = "Tab" ? "MAP" : "MENU") : ""
+    if (want = "")
+    {
+        if (labelShown != "")
+            labelGui.Hide(), labelShown := ""
+        return
+    }
+    if !IsObject(labelGui)
+    {
+        ; no caption, tool window, click-through (E0x20), never activated (E0x08000000)
+        labelGui := Gui("+AlwaysOnTop -Caption +ToolWindow -DPIScale +E0x20 +E0x08000000")
+        labelGui.BackColor := "1E1E1E"
+        labelGui.MarginX := 10, labelGui.MarginY := 4
+        labelGui.SetFont("s12 bold cFFFFFF", "Segoe UI")
+        labelText := labelGui.AddText("w70 Center", "MENU")
+    }
+    GetClientCenter(gameHwnd, &cx, &cy, &hw, &hh)
+    x := cx - hw + 12, y := cy - hh + 12
+    key := want "|" x "|" y
+    if (key = labelShown)
+        return
+    labelText.Value := want
+    labelGui.Show("NA x" x " y" y " AutoSize")
+    WinSetTransparent(200, labelGui)
+    labelShown := key
+}
 GetClientCenter(hwnd, &centerX, &centerY, &halfW := 0, &halfH := 0)
 {
     RECT := Buffer(16, 0)
@@ -469,37 +520,48 @@ GetClientCenter(hwnd, &centerX, &centerY, &halfW := 0, &halfH := 0)
     halfH := NumGet(RECT, 12, "Int") // 2
 }
 
+; The pointers hidden in game: the normal arrow plus Windows' two "busy" pointers
+; (the arrow with the blue circle, and the plain blue circle), which Windows
+; switches to while a program starts or works in the background.
+; [system cursor id, name in HKCU\Control Panel\Cursors, Windows default file]
+
 HideArrowOnly()
 {
+    global hiddenCursors
     AndMask := Buffer(128, 0xFF)
     XorMask := Buffer(128, 0x00)
-    hCursor := DllCall("CreateCursor", "Ptr", 0, "Int", 0, "Int", 0, "Int", 32, "Int", 32, "Ptr", AndMask, "Ptr", XorMask, "Ptr")
-    if (hCursor)
-        DllCall("SetSystemCursor", "Ptr", hCursor, "UInt", 32512) ; OCR_NORMAL only
+    for c in hiddenCursors
+    {
+        hCursor := DllCall("CreateCursor", "Ptr", 0, "Int", 0, "Int", 0, "Int", 32, "Int", 32, "Ptr", AndMask, "Ptr", XorMask, "Ptr")
+        if (hCursor)
+            DllCall("SetSystemCursor", "Ptr", hCursor, "UInt", c[1])   ; one cursor at a time, no broadcast
+    }
 }
 
 RestoreArrowOnly()
 {
-    ; Load the real arrow from its .cur/.ani file on disk. Loading the shared system
-    ; arrow (LoadImage OCR_NORMAL + LR_SHARED) would return the blank cursor we set,
-    ; leaving the arrow invisible system-wide. No SPI_SETCURSORS broadcast is used.
-    path := ""
-    try path := RegRead("HKCU\Control Panel\Cursors", "Arrow")
-    path := Trim(StrReplace(path, "%SystemRoot%", A_WinDir))
-    if (path = "" || !FileExist(path))
-        path := A_WinDir "\Cursors\aero_arrow.cur"
-
+    ; Load each real pointer from its .cur/.ani file on disk. Loading the shared system
+    ; cursor (LoadImage + LR_SHARED) would return the blank one we set, leaving it
+    ; invisible system-wide. No SPI_SETCURSORS broadcast is used.
+    global hiddenCursors
     ; Match the user's cursor size setting (LR_LOADFROMFILE = 0x10)
     size := 0
     try size := RegRead("HKCU\Control Panel\Cursors", "CursorBaseSize")
     if (!size)
         size := DllCall("GetSystemMetrics", "Int", 13) ; SM_CXCURSOR
-
-    hArrow := DllCall("LoadImageW", "Ptr", 0, "Str", path, "UInt", 2, "Int", size, "Int", size, "UInt", 0x10, "Ptr")
-    if (!hArrow)
-        hArrow := DllCall("LoadImageW", "Ptr", 0, "Str", A_WinDir "\Cursors\aero_arrow.cur", "UInt", 2, "Int", 0, "Int", 0, "UInt", 0x50, "Ptr")
-    if (hArrow)
-        DllCall("SetSystemCursor", "Ptr", hArrow, "UInt", 32512) ; takes ownership of hArrow
+    for c in hiddenCursors
+    {
+        path := ""
+        try path := RegRead("HKCU\Control Panel\Cursors", c[2])
+        path := Trim(StrReplace(path, "%SystemRoot%", A_WinDir))
+        if (path = "" || !FileExist(path))
+            path := A_WinDir "\Cursors\" c[3]
+        h := DllCall("LoadImageW", "Ptr", 0, "Str", path, "UInt", 2, "Int", size, "Int", size, "UInt", 0x10, "Ptr")
+        if (!h)
+            h := DllCall("LoadImageW", "Ptr", 0, "Str", A_WinDir "\Cursors\" c[3], "UInt", 2, "Int", 0, "Int", 0, "UInt", 0x50, "Ptr")
+        if (h)
+            DllCall("SetSystemCursor", "Ptr", h, "UInt", c[1])           ; takes ownership of h
+    }
 }
 
 ReleaseLockAndCursor()

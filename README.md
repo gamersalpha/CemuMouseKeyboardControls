@@ -93,6 +93,7 @@ Hold the number key, pick with the **scroll wheel** (or by moving the mouse), th
 | :--- | :--- |
 | **`X`** | Switch **Sword mode** / **Bow mode**. This changes what the mouse buttons do (see the table below). |
 | **`F1`** | Free the mouse for Cemu's menu bar / go back to playing |
+| *(optional label)* **MENU** / **MAP** | Off by default. With `ModeLabel=1` under `[Display]` in `settings.ini`, shown top-left while the script thinks the inventory / map is open. Wrong? `Left Shift` clears it, `F` / `Tab` set it |
 | **`F2`** | **Calibrate the camera** once (see [Setup step 4](#4-tune-the-camera)) |
 | **`-`** / **`=`** | Lower / raise **mouse sensitivity** (shown top-left, remembered) |
 | **`[`** / **`]`** | Camera stops **sooner** / **later** after your hand stops (shown top-left, remembered) |
@@ -139,6 +140,23 @@ The game's on-screen prompts show Wii U GamePad buttons, and the same button doe
 | **Right stick** up / down | Map | Zoom in / out | **Scroll up / down**, or move the mouse up / down |
 | **D-pad Up** / **Down** | Scope | Zoom in / out | **`PgUp`** / **`PgDn`** or **scroll up / down** |
 | **D-pad Down** | Playing | **Whistle** (call your horse) | **`4`** |
+
+### Backup keys: every button, on every screen
+
+The mouse buttons change job with the mode (Sword, Bow, menu), and the script can't see which screen you are on. If a prompt's button doesn't react, press its **backup key**: Cemu reads these straight from the profile, so they always work.
+
+| GamePad button | Backup key |
+| :--- | :--- |
+| **Y** | **`L`** |
+| **L** | **`J`** |
+| **ZR** | **`K`** |
+| **R** | **`R`** |
+| **ZL** | **`Q`** |
+| **−** | **`M`** (or `Tab`) |
+| **D-pad** Up / Down / Left / Right | **arrow keys** |
+| **Left stick click** / **Right stick click** | **`C`** / **`Y`** |
+
+Careful: keyboard letters are not GamePad letters. The **Y button** is `L`; the **`Y` key** is the right stick click (Scope).
 
 ---
 
@@ -211,8 +229,8 @@ Right-click the green **H** in the tray and choose **Exit**. Don't end it from T
 
 * **Right click does the wrong thing (lock-on instead of aiming, or the other way).**
   You are in the other mode. Press `X` once.
-* **Left / right click switch pages during play, or attack inside a menu.**
-  The script tracks menus by the keys that open and close them (`F`, `Tab`, `Shift`). Press `Left Shift` once: it closes any open menu and puts the script back in game mode.
+* **Left / right click switch pages during play, the scroll wheel does the wrong thing, or clicks attack inside a menu.**
+  The script can't see the screen: it guesses that a menu is open from the keys that open and close menus (`F`, `Tab`, `M`, `Left Shift`). To see its guess, turn on the label: add `ModeLabel=1` under `[Display]` in `settings.ini` and restart the script. A small **MENU** (inventory) or **MAP** label then shows in the top-left corner while the script thinks a menu is open. If it is missing in a menu, press `F` / `Tab`; if it shows during play (or the mouse buttons act like a menu), press `Left Shift` once. It gets out of step when, for example, `F` skips a cutscene or `Left Shift` only closes a pop-up inside the inventory.
 * **The mouse turns the camera but I can't click Cemu's menu bar.**
   Press `F1` to free the mouse, and `F1` again to go back to playing.
 * **My mouse pointer is invisible or flickers in Windows after playing.**
