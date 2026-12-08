@@ -79,7 +79,8 @@ Hold the number key, pick with the **scroll wheel** (or by moving the mouse), th
 | **`Tab`** | Open / close the **map** (Sheikah Slate) |
 | **Left click** / **Right click** | Previous / next **page** (Adventure Log, Inventory, System) |
 | **Scroll wheel** | Inventory: previous / next **category** (weapons, bows, shields, armor, materials, food, key items). Map: **zoom** in / out |
-| **Mouse 4** / **Mouse 5** (thumb buttons) | Previous / next **category**, also in **shops** (where the scroll wheel moves between slots) |
+| **`T`** / **`G`** or **Mouse 4** / **Mouse 5** (thumb buttons) | Previous / next **category**, also in **shops** (where the scroll wheel moves between slots) and the **Hyrule Compendium** (where the wheel zooms) |
+| **Left click** / **Right click** in the `Tab` menu | Previous / next **page** of the Sheikah Slate: Map, Runes, Album, Hyrule Compendium |
 | **`W` `A` `S` `D`** | Move between item slots |
 | **`E`** | Select / use / equip (for example: pick a food, then **Eat**) |
 | **Middle click** | **Sort** the items in the current category |
@@ -97,7 +98,7 @@ Hold the number key, pick with the **scroll wheel** (or by moving the mouse), th
 | **`F2`** | **Calibrate the camera** once (see [Setup step 4](#4-tune-the-camera)) |
 | **`-`** / **`=`** | Lower / raise **mouse sensitivity** (shown top-left, remembered) |
 | **`[`** / **`]`** | Camera stops **sooner** / **later** after your hand stops (shown top-left, remembered) |
-| **Mouse 4** / **Mouse 5** (thumb buttons) | Previous / next **category**, anywhere: **shops**, inventory, map. In normal play it just nudges the camera a little |
+| **`T`** / **`G`** or **Mouse 4** / **Mouse 5** (thumb buttons) | Previous / next **category**, anywhere: **shops**, inventory, **Hyrule Compendium**. In normal play it just nudges the camera a little |
 | **Scroll wheel** | While playing: **D-pad Up / Down** (Magnesis push / pull, Scope zoom). In the map: **zoom** (right stick up / down). While holding `1` / `2` / `3`: previous / next item. In the inventory: previous / next category |
 
 ### Every Wii U GamePad button, and what to press
@@ -171,7 +172,7 @@ Careful: keyboard letters are not GamePad letters. The **Y button** is `L`; the 
 * **...glide?** Jump with `Space`, then press `Space` again in the air.
 * **...call my horse?** Tap `4`.
 * **...click Cemu's menus (File, Options)?** Press `F1`, click what you need, press `F1` again.
-* **...switch item category in a shop?** Use the mouse **thumb buttons**: **Mouse 4** (back) = previous, **Mouse 5** (forward) = next. Shops open by talking (`E`), so the scroll wheel there still moves between slots.
+* **...switch item category in a shop?** Press **`T`** (previous) / **`G`** (next), or the mouse **thumb buttons**: **Mouse 4** (back) = previous, **Mouse 5** (forward) = next. Shops open by talking (`E`), so the scroll wheel there still moves between slots.
 
 ---
 

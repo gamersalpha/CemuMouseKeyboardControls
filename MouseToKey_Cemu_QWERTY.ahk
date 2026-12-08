@@ -5,16 +5,21 @@ SetTitleMatchMode 2  ; window titles match if they contain the text
 ; ============================================================================
 ; Mouse & Keyboard Control Script for Zelda: Breath of the Wild (Cemu)
 ; ============================================================================
-; Hook-free: reads keys and buttons by polling (GetAsyncKeyState) and the scroll
-; wheel through Raw Input, so no global keyboard/mouse hooks touch Cemu.
+; Hook-free: reads keys and buttons by polling (GetAsyncKeyState) and the mouse
+; and scroll wheel through Raw Input, so no global keyboard/mouse hooks touch Cemu.
 ; Only acts while Cemu's game window is in front (title contains "FPS:").
-; Hides only the standard arrow cursor and restores it from the cursor file on
-; disk; never reloads all system cursors and never holds Ctrl/Alt (Ctrl+Q quits Cemu).
+; Sends a key only when it changes, never holds Ctrl/Alt (Ctrl+Q quits Cemu).
+; Hides the arrow and the two busy pointers in game and restores them from their
+; cursor files; never reloads all system cursors.
+; Analog camera: with BotW_QWERTY_MouseKeyboard_DSU.xml the script is also a small
+; DSU controller on 127.0.0.1:26760 (one 100-byte packet per tick); with the plain
+; BotW_QWERTY_MouseKeyboard.xml the camera uses the U / I / O / P keys instead.
 ;
-; CONTROLS (Paired with BotW_QWERTY_MouseKeyboard.xml):
+; CONTROLS:
 ; - F1 Key        : Lock / Unlock mouse cursor (Toggle for Cemu menus)
-; - Mouse Move    : Camera (Right Stick: U, I, O, P), distance-based
-; - - / = Keys    : Lower / raise mouse sensitivity (pixels per 360° turn, saved in settings.ini)
+; - Mouse Move    : Camera (right stick), same mouse distance = same turn
+; - - / = Keys    : Lower / raise mouse sensitivity (counts per 360° turn, saved in settings.ini)
+; - [ / ] Keys    : Camera stops sooner / later after the mouse stops
 ; - F2 Key        : Calibrate: measure how long the game takes for a 360° turn
 ; - X Key         : Switch Melee mode / Bow mode (no on-screen indicator)
 ;   Melee mode:
@@ -24,12 +29,14 @@ SetTitleMatchMode 2  ; window titles match if they contain the text
 ;   - Right Click : Hold to Draw & Aim (ZR button -> K); let go without shooting = lower the bow (B)
 ;   - Left Click  : While aiming, hold to keep the arrow drawn, release to shoot. Not aiming = attack
 ;   - 1 / 2       : Hold to aim and open the Bow (1) / Arrow (2) list
-;   In menus (opened with F or Tab, closed with F, Tab or Shift):
-;   - Left / Right Click : Previous / next tab (L -> J, R -> R)
+;   In menus (inventory: F; map: Tab or M; closed with the same key or Shift):
+;   - Left / Right Click : Previous / next page (L -> J, R -> R)
 ;   - Middle Click       : Sort items (Y -> L)
 ; - Middle Click  : Use Sheikah Slate Rune (L button -> J)
-; - Scroll Wheel  : While holding 1 / 2 / 3, step through the quick-select list.
-;                   In menus, switch category left (up) / right (down) - the right stick
+; - Scroll Wheel  : Playing: D-pad Up / Down (Magnesis push / pull, Scope zoom).
+;                   Holding 1 / 2 / 3: step through the quick-select list.
+;                   Inventory: category (right stick left / right). Map: zoom (right stick up / down)
+; - T / G, Mouse 4 / 5 : Previous / next category anywhere (shops, inventory, Compendium)
 ; - Q Key         : Hold to Lock-On / Raise Shield (ZL button -> Q, direct in Cemu profile)
 ; - WASD          : Move Link (Left Stick)
 ; - Space         : Jump / Paraglider (X button -> Space)
@@ -37,11 +44,11 @@ SetTitleMatchMode 2  ; window titles match if they contain the text
 ; - E Key         : Interact / Pick Up / Confirm (A button -> E)
 ; - R Key         : Throw Weapon (R button -> R)
 ; - F Key         : Open Inventory / System Menu (+ button -> F)
-; - Tab Key       : Open / Close Sheikah Slate Map (- button -> M)
+; - Tab / M Key   : Open / Close Sheikah Slate Map (- button -> M)
 ; - V Key         : Crouch / Sneak (Left Stick Click -> C)
 ; - Z Key         : Sheikah Scope / Binoculars (Right Stick Click -> Y)
 ; - 1 / 2 / 3 / 4 : Quick-Select Weapons (1), Shields/Arrows (2), Runes (3), Whistle (4)
-; - PgUp / PgDn   : Zoom In / Out on Map & Scope (D-Pad Up / Down)
+; - PgUp / PgDn   : Zoom In / Out in the Scope (D-Pad Up / Down)
 ; ============================================================================
 
 SendMode "Input"
@@ -71,6 +78,7 @@ global camMinPulseMs := 20
 try camMinPulseMs := Integer(IniRead(settingsFile, "Camera", "MinPulseMs", 20))
 global prevMinusKey := false, prevPlusKey := false, prevF2Key := false, prevLBrKey := false, prevRBrKey := false
 global prevX1Button := false, prevX2Button := false, prevMMap := false
+global thumbQueue := 0                ; Mouse 4 / 5 category steps (separate from the wheel)
 global gameHwnd := 0, labelGui := 0, labelText := 0, labelShown := ""
 ; MENU / MAP label (shows when the script thinks a menu is open). Off by default;
 ; turn on with ModeLabel=1 under [Display] in settings.ini.
@@ -100,18 +108,6 @@ global prevF1Key := false
 global prevLButton := false
 global prevRButton := false
 global prevMButton := false
-global prevVKey := false
-global prevZKey := false
-global prevTabKey := false
-global prev1Key := false
-global prev2Key := false
-global prev3Key := false
-global prev4Key := false
-global prevPgUp := false
-global prevPgDn := false
-
-; Toggle key to lock/unlock mouse
-global togglePauseKey := "F1"
 
 ; Camera directions (Right Stick in Cemu)
 global keyRight := "p"
@@ -203,14 +199,13 @@ MainLoop()
 GameTick()
 {
     global gameHwnd
-    global isPaused, isLocked, cursorHidden, prevF1Key, togglePauseKey
+    global isPaused, isLocked, cursorHidden, prevF1Key
     global prevMinusKey, prevPlusKey, prevF2Key, calibStart, rawWheelWanted, prevLBrKey, prevRBrKey, dpadWheelNotches, dpadWheelUntil, dpadWheelDir, wheelDpadMs, wheelGuardUntil, prevWheelWanted
-    global prevLButton, prevRButton, prevMButton, prevVKey, prevZKey, prevTabKey
-    global prev1Key, prev2Key, prev3Key, prev4Key, prevPgUp, prevPgDn
+    global prevLButton, prevRButton, prevMButton
     global mouseLeftKey, mouseRightKey, mouseMiddleKey, shieldKey, crouchKey, scopeKey, sheikahTabletKey
     global dpadUpKey, dpadDownKey, dpadLeftKey, dpadRightKey, tabRightKey
     global bowMode, menuOpenedBy, aimHeld, arrowHeld, rearmAt, autoAim, autoAimReadyAt, leftOwner
-    global prevXKey, prevFKey, prevTabMenu, prevShiftKey, wheelQueue, prevX1Button, prevX2Button, prevMMap
+    global prevXKey, prevFKey, prevTabMenu, prevShiftKey, wheelQueue, prevX1Button, prevX2Button, prevMMap, thumbQueue
 
     ; Only act on Cemu's game window (its title shows "FPS:" while a game runs).
     ; Cemu's dialogs (Input settings, Graphic packs, game list) are ignored so
@@ -345,14 +340,15 @@ GameTick()
     if !wheelWanted
         wheelQueue := 0
 
-    ; Mouse 4 / Mouse 5 (thumb buttons) = previous / next category: one short
+    ; Mouse 4 / Mouse 5 (thumb buttons) or T / G = previous / next category: one short
     ; right-stick tap each, anywhere (shops, inventory, map). Same taps as the
     ; scroll wheel in menus, so it works with the analog and the keyboard camera.
-    curX1 := IsKeyDown(0x05), curX2 := IsKeyDown(0x06)
+    ; (T / G do the same for mice without thumb buttons)
+    curX1 := IsKeyDown(0x05) || IsKeyDown(0x54), curX2 := IsKeyDown(0x06) || IsKeyDown(0x47)
     if (curX1 && !prevX1Button)
-        wheelQueue := Max(-5, wheelQueue - 1)
+        thumbQueue := Max(-5, thumbQueue - 1)
     if (curX2 && !prevX2Button)
-        wheelQueue := Min(5, wheelQueue + 1)
+        thumbQueue := Min(5, thumbQueue + 1)
     prevX1Button := curX1, prevX2Button := curX2
 
     ; Bow mode: holding 1 (bows) or 2 (arrows) aims for you, because BotW only
@@ -393,7 +389,7 @@ GameTick()
     ; === Camera Movement (a scroll-wheel step or calibration owns the right stick) ===
     if (calibStart)                 ; (wheel notches during calibration are dropped)
     {
-        wheelQueue := 0
+        wheelQueue := 0, thumbQueue := 0
         UpdateCamera(centerX, centerY, false)
     }
     else
@@ -1171,7 +1167,7 @@ OnRawInput(wParam, lParam, *)
 ; Turns queued wheel notches into short right-stick taps. Returns true while it owns the stick.
 WheelStep()
 {
-    global wheelQueue, wheelTapDir, wheelTapUntil, wheelNextAt, wheelTapMs, wheelGapMs
+    global wheelQueue, wheelTapDir, wheelTapUntil, wheelNextAt, wheelTapMs, wheelGapMs, thumbQueue
     now := A_TickCount
     if (wheelTapDir != "")
     {
@@ -1182,16 +1178,25 @@ WheelStep()
         wheelNextAt := now + wheelGapMs
         return true
     }
-    if (wheelQueue = 0)
+    if (wheelQueue = 0 && thumbQueue = 0)
         return false
     if (now < wheelNextAt)
         return true
-    ; Map: up / down = zoom in / out. Everywhere else: left / right = previous / next.
-    if (menuOpenedBy = "Tab")
-        dir := (wheelQueue > 0) ? "Down" : "Up"
+    if (wheelQueue != 0)
+    {
+        ; Wheel. Map menu (Tab): up / down = zoom in / out. Elsewhere: left / right = previous / next.
+        if (menuOpenedBy = "Tab")
+            dir := (wheelQueue > 0) ? "Down" : "Up"
+        else
+            dir := (wheelQueue > 0) ? "Right" : "Left"
+        wheelQueue += (wheelQueue > 0) ? -1 : 1
+    }
     else
-        dir := (wheelQueue > 0) ? "Right" : "Left"
-    wheelQueue += (wheelQueue > 0) ? -1 : 1
+    {
+        ; Mouse 4 / 5: always left / right = previous / next category (also Hyrule Compendium)
+        dir := (thumbQueue > 0) ? "Right" : "Left"
+        thumbQueue += (thumbQueue > 0) ? -1 : 1
+    }
     for d in ["Right", "Left", "Up", "Down"]
     {
         Release(d, getKeyForDirection(d))
@@ -1204,12 +1209,11 @@ WheelStep()
 
 ReleaseAll()
 {
-    global prevLButton, prevRButton, prevMButton, prevVKey, prevZKey, prevTabKey
-    global prev1Key, prev2Key, prev3Key, prev4Key, prevPgUp, prevPgDn
+    global prevLButton, prevRButton, prevMButton
     global mouseLeftKey, mouseRightKey, mouseMiddleKey, shieldKey, crouchKey, scopeKey, sheikahTabletKey
     global dpadUpKey, dpadDownKey, dpadLeftKey, dpadRightKey
 
-    global aimHeld, arrowHeld, rearmAt, autoAim, leftOwner, held, wheelQueue, wheelTapDir, camBudgetX, camBudgetY, calibStart, dpadWheelNotches, dpadWheelUntil
+    global aimHeld, arrowHeld, rearmAt, autoAim, leftOwner, held, wheelQueue, wheelTapDir, camBudgetX, camBudgetY, calibStart, dpadWheelNotches, dpadWheelUntil, thumbQueue
     global camAnalogX, camAnalogY, camSentX, camSentY
     camBudgetX := 0.0, camBudgetY := 0.0, calibStart := 0
     camAnalogX := 0.0, camAnalogY := 0.0, camSentX := 0.0, camSentY := 0.0   ; analog stick back to centre
@@ -1226,7 +1230,7 @@ ReleaseAll()
 
     ; Scroll wheel
     SetRawMouse(false)
-    wheelQueue := 0, wheelTapDir := "", dpadWheelNotches := 0, dpadWheelUntil := 0
+    wheelQueue := 0, thumbQueue := 0, wheelTapDir := "", dpadWheelNotches := 0, dpadWheelUntil := 0
 }
 
 getKeyForDirection(dir)
