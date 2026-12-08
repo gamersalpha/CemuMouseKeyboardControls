@@ -103,6 +103,8 @@ Hold the number key, pick with the **scroll wheel** (or by moving the mouse), th
 
 ### Every Wii U GamePad button, and what to press
 
+![Where BotW's face-button actions sit on Wii U, Xbox and PS4 controllers](button-guide.svg)
+
 The game's on-screen prompts show Wii U GamePad buttons, and the same button does different things depending on where you are. Find the button the game shows, then the situation you are in:
 
 | GamePad button | Situation | What the game does | You press |
@@ -226,6 +228,41 @@ Right-click the green **H** in the tray and choose **Exit**. Don't end it from T
 
 ---
 
+## Playing with a PlayStation (DualShock-style) controller instead
+
+**`BotW_PS4_Controller.xml`** is a Cemu profile for a **PS4 / DualShock-style controller**. It is not an Xbox layout: the actions are placed for PlayStation habits (Cross jumps, Circle goes back). It doesn't use the script at all.
+
+![BotW actions on the Wii U GamePad, the same spots on Xbox and PS4 controllers, and where the BotW_PS4_Controller profile puts them](button-guide.svg)
+
+Each color is one action. The first three pads show where the game's actions sit on each controller type (same positions, different letters); the last shows where this profile moves them.
+
+| PS4 button | What it does in BotW (Wii U button) |
+| :--- | :--- |
+| **Triangle** | Accept, talk, pick up (A) |
+| **Circle** | Back, sprint (B) |
+| **Cross** | Jump, paraglider (X) |
+| **Square** | Attack (Y) |
+| **L1** / **R1** | Use rune (L) / throw weapon (R) |
+| **L2** / **R2** | Lock on, shield (ZL) / draw bow (ZR) |
+| **Options** / **Share** | Inventory, pause, skip cutscene (+) / map (−) |
+| **L3** / **R3** | Crouch / Sheikah Scope |
+| **D-pad** | Quick-select and whistle, as on the Wii U |
+
+**Which controllers it works with:** PS4-style pads that Windows sees as an Xbox controller (most licensed PC-compatible pads, for example Nacon's wired PS4 controllers). An **original Sony DualShock 4** isn't seen that way on its own: run it through **DS4Windows** or **Steam Input** in Xbox controller mode first. Motion aiming (gyro) isn't available through this profile.
+
+**Setup**
+1. Copy **`BotW_PS4_Controller.xml`** into Cemu's `controllerProfiles` folder (same folder as in [Setup step 2](#2-add-the-controller-profile-to-cemu)).
+2. In Cemu, open **Options > Input settings**, pick **`BotW_PS4_Controller`** in the **Profile** dropdown, click **Load**, and close the window. Do this from Cemu's game list, before starting the game.
+3. Close the mouse and keyboard script (tray icon > **Exit**); it isn't needed with a controller.
+
+**When to plug the controller in**
+* **Start the game with the controller unplugged, and plug it in once you're in the game.** On some PCs Cemu freezes at "loading..." when a controller is connected while the game boots: it waits forever on Windows' controller list (seen with Microsoft GameInput and AMD controller emulation installed). Once the game runs, Cemu picks the controller up as soon as you plug it in.
+* If your PC doesn't have that freeze, you can leave the controller plugged in.
+
+**Back to mouse and keyboard:** load **`BotW_QWERTY_MouseKeyboard_DSU`** the same way and start the script again.
+
+---
+
 ## Troubleshooting
 
 * **Right click does the wrong thing (lock-on instead of aiming, or the other way).**
@@ -250,6 +287,8 @@ Right-click the green **H** in the tray and choose **Exit**. Don't end it from T
 * **`MouseToKey_Cemu_QWERTY.ahk`**: the AutoHotkey v2 script (mouse camera, Sword / Bow modes, menu controls, scroll-wheel quick-select, `F1` mouse toggle, pointer hiding).
 * **`BotW_QWERTY_MouseKeyboard_DSU.xml`**: the Cemu controller profile with the smooth analog camera (keyboard + DSU right stick).
 * **`BotW_QWERTY_MouseKeyboard.xml`**: the keyboard-only Cemu controller profile (camera on `U` `I` `O` `P`).
+* **`BotW_PS4_Controller.xml`**: Cemu profile for a PS4 / DualShock-style controller (see [Playing with a PlayStation controller](#playing-with-a-playstation-dualshock-style-controller-instead)).
+* **`button-guide.svg`**: the button picture used in this guide.
 * **`README.md`**: this guide.
 * **`settings.ini`** (created when you press `F2`, `-`, `=`, `[` or `]`): your saved camera calibration, sensitivity and stop time.
 
